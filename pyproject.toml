@@ -1,0 +1,94 @@
+[project]
+name = "alaska"
+version = "0.1.0"
+description = "ALASKA: Awkward, Lazy, Antisocial, Suspicious, Kinda-meh Assistant. A single-user LibreChat assistant with episodic memory, self-hosted over Tailscale."
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic-settings>=2.6,<3.0",
+    "pydantic>=2.9,<3.0",
+]
+
+[project.optional-dependencies]
+# Installed by the notes-mcp container only. Read-only over /data/notes; never
+# touches Mongo or the network beyond serving MCP on the Docker network.
+notes-mcp = [
+    "mcp>=1.20,<2.0",
+]
+# Installed by the context-mcp container only (local time + weather). Needs
+# outbound internet (Open-Meteo); holds no data.
+context-mcp = [
+    "httpx>=0.27,<1.0",
+    "mcp>=1.20,<2.0",
+]
+# Installed by the space-mcp container only (the assistant's surroundings). Writes
+# /data/space and the `space` memory entry; no internet.
+space-mcp = [
+    "mcp>=1.20,<2.0",
+    "pymongo>=4.10,<5.0",
+    "pyyaml>=6.0,<7.0",
+    "tiktoken>=0.8,<1.0",
+]
+# Installed by the digest container only (nightly job). Reads LibreChat's Mongo,
+# calls OpenRouter directly, writes /data/notes and the two job-owned memory keys.
+digest = [
+    "httpx>=0.27,<1.0",
+    "pymongo>=4.10,<5.0",
+    "tiktoken>=0.8,<1.0",
+]
+
+[dependency-groups]
+dev = [
+    "mongomock>=4.3,<5.0",
+    "mypy>=1.13,<2.0",
+    "pre-commit>=4.0,<5.0",
+    "pytest-cov>=6.0,<7.0",
+    "pytest>=8.3,<9.0",
+    "respx>=0.21,<1.0",
+    "types-pyyaml>=6.0,<7.0",
+    "ruff>=0.15,<1.0",
+]
+
+[project.scripts]
+alaska-notes-mcp = "alaska.notes_mcp.server:main"
+alaska-context-mcp = "alaska.context_mcp.server:main"
+alaska-space-mcp = "alaska.space_mcp.server:main"
+alaska-digest = "alaska.digest.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/alaska"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["F401"]
+
+[tool.ruff.lint.flake8-bugbear]
+# MCP tool parameters are described with pydantic's `= Field(...)` in the signature
+# (FastMCP builds the tool schema from it) — a declaration, not the mutable-default
+# bug B008 exists to catch.
+extend-immutable-calls = ["pydantic.Field"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["mongomock.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=alaska --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["src/alaska"]

@@ -1,0 +1,224 @@
+# ALASKA — LibreChat configuration.
+#
+# Verified against the LibreChat docs for v0.8.9 / config v1.3.19 (Nov 2026):
+#   https://www.librechat.ai/docs/configuration/librechat_yaml
+# The schema moves quickly; re-verify every block below after an upgrade
+# (README "Upgrading LibreChat"). Model choices are explained in README "Models".
+#
+# Secrets are never written here: `${VAR}` references are resolved from .env.
+
+version: 1.3.19
+cache: true
+
+interface:
+  customWelcome: "Oh. It's you. What do you want?"
+  # Kept on so the owner can open the Agent Builder (Phase 1 setup) and edit
+  # memories; the ALASKA model spec below is still what every new chat opens with.
+  agents: true
+  modelSelect: true
+  temporaryChat: true
+
+registration:
+  socialLogins: []
+
+# ---------------------------------------------------------------------------
+# Models — OpenRouter as a custom endpoint (spec 5.1)
+# https://www.librechat.ai/docs/configuration/librechat_yaml/ai_endpoints/openrouter
+# The key MUST be OPENROUTER_KEY: OPENROUTER_API_KEY reroutes LibreChat's
+# built-in OpenAI endpoint to OpenRouter.
+# ---------------------------------------------------------------------------
+endpoints:
+  custom:
+    - name: "OpenRouter"
+      apiKey: "${OPENROUTER_KEY}"
+      baseURL: "https://openrouter.ai/api/v1"
+      models:
+        default:
+          - "google/gemini-3.8-flash"     # CHAT_MODEL
+          - "anthropic/claude-haiku-5.5"  # MEMORY_MODEL (and titles, summaries)
+          - "anthropic/claude-sonnet-5.5" # stronger fallback for hard questions
+        fetch: false # pinned list: no surprise model swaps
+      titleConvo: true
+      titleModel: "anthropic/claude-haiku-5.5"
+      dropParams: ["stop"]
+      modelDisplayLabel: "OpenRouter"
+
+# ---------------------------------------------------------------------------
+# Default agent (spec 5.2)
+# https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/model_specs
+# Agents live in Mongo, not in this file: create "ALASKA" in the Agent Builder
+# (README "Phase 1"), then paste its id below and `docker compose restart api`.
+# Until then LibreChat filters this spec out (unknown agent) and falls back to
+# the normal model picker.
+# ---------------------------------------------------------------------------
+modelSpecs:
+  prioritize: true
+  enforce: false
+  list:
+    - name: "alaska"
+      label: "ALASKA"
+      description: "Awkward, Lazy, Antisocial, Suspicious, Kinda-meh Assistant"
+      default: true
+      preset:
+        agent_id: "agent_REPLACE_ME"
+
+# ---------------------------------------------------------------------------
+# Long-term memory (spec 5.3)
+# https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/memory
+# Job-owned keys, written by the digest image via librechat_db.py:set_memory;
+# the memory agent must not touch them:
+#   yesterday, this_week — nightly digest
+#   space                — space-mcp, on every change: the assistant's surroundings
+#                          (src/alaska/space; default = persona "# Your space").
+#   now                  — every 10 min: local date/time + weather at home. Memory is
+#                          injected on every request into the prompt's dynamic tail,
+#                          after the cached persona, so this is how live context
+#                          reaches the model by default (src/alaska/context/now.py).
+# ---------------------------------------------------------------------------
+memory:
+  disabled: false
+  validKeys: ["profile", "preferences", "people", "projects", "routines", "yesterday", "this_week", "now", "space"]
+  # Total across all keys, injected into every request. Raised from the spec's
+  # 2,000 to fit `space` (≤ 2,000 chars ≈ 500 tokens); see CHANGELOG.
+  tokenLimit: 2500
+  charLimit: 2000 # per key (matches ALASKA_SPACE_MAX_CHARS)
+  personalize: true # owner can switch memory off per chat in the UI
+  messageWindowSize: 6
+  agent:
+    enabled: true
+    provider: "OpenRouter" # must equal the custom endpoint's `name`
+    model: "anthropic/claude-haiku-5.5"
+    model_parameters:
+      temperature: 0.2
+    instructions: |
+      You maintain the long-term memory of a personal assistant about its one owner.
+      Use `set_memory` to save or update a key and `delete_memory` to remove one.
+
+      Keys you may write:
+      - profile: who the owner is (work, home city, background).
+      - preferences: likes, dislikes, and how they want answers.
+      - people: names and their relationship to the owner.
+      - projects: ongoing work, goals and their status.
+      - routines: regular schedules and habits.
+      NEVER write `yesterday`, `this_week`, `now` or `space`: other parts of the
+      system own them (the assistant's surroundings go through the space tools).
+
+      Save only durable facts the owner states about themselves, or anything they
+      explicitly ask you to remember. Ignore one-off tasks, moods, small talk, and
+      anything only the assistant said.
+
+      Each key is one short paragraph. When updating, merge the new fact into the
+      existing value and rewrite the whole value, keeping each key under ~60 words.
+      If the owner corrects a fact, replace the old one; if they ask you to forget
+      something, remove it.
+
+      Never store sensitive identifiers: government ID, National Insurance or
+      passport numbers, bank account, sort code or card numbers, passwords, PINs,
+      API keys or security codes.
+
+      If nothing durable was said, do nothing.
+
+# ---------------------------------------------------------------------------
+# Long chats (spec 5.4)
+# https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/summarization
+# token_ratio is a fraction of the agent's context budget. The CHAT_MODEL's window
+# is 1M tokens, so the ALASKA agent caps its own budget with
+# `Max context tokens = 75000` (Agent Builder → model parameters): 0.6 × 75k ≈ 45k,
+# inside the spec's 40–50k target. retainRecent.turns is capped at 20 by LibreChat.
+# ---------------------------------------------------------------------------
+summarization:
+  enabled: true
+  provider: "OpenRouter"
+  model: "anthropic/claude-haiku-5.5"
+  parameters:
+    temperature: 0.2
+  maxSummaryTokens: 2000
+  reserveRatio: 0.05
+  trigger:
+    type: "token_ratio"
+    value: 0.6
+  retainRecent:
+    turns: 20
+  contextPruning:
+    enabled: true
+    keepLastAssistants: 3
+  prompt: |
+    Summarise the earlier part of this conversation between the owner and their
+    assistant into a checkpoint the assistant will rely on instead of the original
+    messages. Use these headings:
+
+    Decisions — what was decided or agreed, with reasons if given.
+    Commitments — what either side promised to do, with any dates.
+    Open loops — questions and tasks still unresolved.
+    Facts — things the owner stated about themselves, people, plans, numbers.
+    Context — the topic and anything needed to make sense of the recent turns.
+
+    Keep names, numbers, dates and exact figures. Drop greetings, pleasantries,
+    tool calls, search results already acted on, and formatting chatter. Never
+    include sensitive identifiers (ID, bank or card numbers, passwords, keys).
+    Be concise; do not invent anything.
+  updatePrompt: |
+    Merge the new messages into the existing checkpoint, keeping the same headings
+    (Decisions, Commitments, Open loops, Facts, Context). Update or remove items the
+    new messages resolve or reverse; never drop a decision or commitment that still
+    stands. Keep names, numbers and dates. Drop pleasantries and tool noise. Never
+    include sensitive identifiers. Do not invent anything.
+
+# ---------------------------------------------------------------------------
+# Episodic memory — notes MCP server (spec 8)
+# https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/mcp_servers
+# https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/mcp_settings
+# LibreChat's SSRF guard blocks private addresses by default; allowedAddresses
+# exempts exactly these internal services and ports.
+# ---------------------------------------------------------------------------
+mcpSettings:
+  allowedAddresses:
+    - "notes-mcp:8000"
+    - "context-mcp:8001"
+    - "space-mcp:8002"
+
+mcpServers:
+  notes:
+    type: streamable-http
+    url: "http://notes-mcp:8000/mcp"
+    title: "ALASKA notes"
+    description: "Daily and weekly digests of past conversations"
+    timeout: 30000
+    initTimeout: 15000
+    serverInstructions: true
+
+  # The assistant's surroundings (src/alaska/space_mcp). Its current state is
+  # already in memory (`space`); these tools change it.
+  space:
+    type: streamable-http
+    url: "http://space-mcp:8002/mcp"
+    title: "ALASKA space"
+    description: "The assistant's surroundings: view and change them"
+    timeout: 20000
+    initTimeout: 15000
+    serverInstructions: true
+
+  # Local time and weather (src/alaska/context_mcp). The assistant's home location
+  # is set in persona/persona.md; the model passes it to these tools.
+  context:
+    type: streamable-http
+    url: "http://context-mcp:8001/mcp"
+    title: "ALASKA context"
+    description: "Current local time and weather for any place"
+    timeout: 20000
+    initTimeout: 15000
+    serverInstructions: true
+
+# ---------------------------------------------------------------------------
+# Web search (spec 5.5) — see CHANGELOG for why this is LibreChat's tool rather
+# than OpenRouter's `:online` suffix.
+# https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/web_search
+# Keenable works without a key (a key only raises rate limits). Switch to Serper
+# (`searchProvider: "serper"`, `serperApiKey: "${SERPER_API_KEY}"`) if results
+# disappoint.
+# ---------------------------------------------------------------------------
+webSearch:
+  searchProvider: "keenable"
+  scraperProvider: "keenable"
+  rerankerType: "none"
+  safeSearch: 1

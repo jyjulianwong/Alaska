@@ -1,0 +1,18 @@
+// OPTIONAL Tailscale policy for ALASKA on your Mac.
+//
+// On a tailnet that's only your own devices, the default policy is fine: only you
+// can reach your Mac. Use this if other people share your tailnet, so that only
+// devices signed in as you can reach your devices (including ALASKA on the Mac).
+//
+// Paste into admin console → Access controls, replacing what's there or merging
+// with your existing rules.
+{
+  "grants": [
+    // Each user reaches only their own devices: your phone → your Mac.
+    {
+      "src": ["autogroup:member"],
+      "dst": ["autogroup:self"],
+      "ip":  ["*"],
+    },
+  ],
+}

@@ -1,0 +1,422 @@
+# CHANGELOG
+
+The repo isn't versioned; entries are dated.
+
+## 2026-11-27: naming rule for folders and files
+
+Every name we control now says what kind of location it holds: folders end in
+`_DIR` / `_dir`, files in `_PATH` / `_path`.
+
+- **Env var:** `ALASKA_DATA_ROOT` → **`ALASKA_DATA_ROOT_DIR`** (default
+  `~/Alaska/Data`, set by `scripts/setup.sh`). An `.env` still using the old name
+  stops Compose with "set ALASKA_DATA_ROOT_DIR". `ALASKA_NOTES_DIR`,
+  `ALASKA_SPACE_DIR` and `ALASKA_PERSONA_PATH` already followed the rule.
+- **Shell:** `ROOT_DIR`, `ENV_PATH`, `BACKUP_ENV_PATH`, `DATA_ROOT_DIR`,
+  `STAGE_DIR`, `LOCAL_STATE_PATH`, `BACKEND_PATH`; `dump_path` in the mongo-dump
+  loop; `RESTORE_DIR` / `SNAPSHOT_DIR` in `ops/restore.md`. `ops/backup.sh` no
+  longer falls back to the old `/data`; it stops if the data dir isn't set.
+- **Python:** `INBOX_PATH`, `NotesStore._notes_dir`, `Digester._notes_dir`,
+  `SpaceStore(space_dir=…)`, `tmp_path` for temporary files, plus the test helpers
+  (`FIXTURE_NOTES_DIR`, `FIXTURES_DIR`, `persona_path`, `state_path`).
+- **Unchanged, because other tools own them:** LibreChat's variables, restic's
+  `RESTIC_REPOSITORY`, tiktoken's `TIKTOKEN_CACHE_DIR`, and Docker's `--env-file`
+  / `env_file:`.
+
+## 2026-11-27: hosted on the owner's MacBook, not a server
+
+The owner will run ALASKA in Docker Desktop on their personal MacBook rather than
+the spec's always-on Ubuntu server [2, 3, 11], and wanted the fewest admin and
+device steps. They're happy to start it by hand after a restart, as long as the
+data persists and day-to-day use is convenient.
+
+- **Sleep is the trade-off.** ALASKA is reachable from the phone only while the Mac
+  is awake, logged in and online. The README says so up front and explains how to
+  stay awake on power (*Prevent automatic sleeping…*, or `caffeinate -s`).
+- **No host scheduling.** `ops/crontab` and `ops/alaska.service` are gone: cron on a
+  sleeping laptop just skips jobs, and systemd isn't on macOS. A new long-running
+  **`scheduler`** service (`alaska-digest schedule`, `digest/scheduler.py`)
+  refreshes `now` every 10 minutes, and within a minute of waking. It runs the
+  nightly digest once local time passes 03:00 (`ALASKA_DIGEST_AFTER_HOUR`) and
+  **catches up** every day missed while the Mac slept, up to 7 back. Progress is
+  saved per day in `notes/.schedule-state.json`, and failures are retried after 30
+  minutes rather than every tick. Covered by 10 new tests with a fake clock. The
+  one-shot `digest` service remains for manual runs.
+- **Starting after a reboot needs no commands.** Every service is
+  `restart: unless-stopped`, Docker Desktop starts at login by default, and
+  `tailscale serve` settings persist. If something doesn't come back,
+  `docker compose up -d` does it.
+- **Data lives in `~/Alaska/Data`** (`ALASKA_DATA_ROOT_DIR`) instead of `/data`. It's
+  outside the repo, and outside Desktop/Documents, which iCloud Drive may sync and
+  which would corrupt a live database. `scripts/setup.sh` warns if the path looks
+  synced. There's no more `/data` default: Compose refuses to start until
+  `ALASKA_DATA_ROOT_DIR` is set.
+- **Backups are Time Machine by default.** A new **`mongo-dump`** service writes
+  a compressed `mongodump` into `~/Alaska/Data/backups/mongo` on start and every 24
+  hours of awake time, keeping 14. So Time Machine always has a consistent copy of
+  the database, not just live WiredTiger files. restic → S3 (`ops/backup.sh`,
+  Terraform, `scripts/bootstrap.sh`) is now an optional off-site layer, run by
+  hand. `backup.sh` no longer uses GNU-only `date -I`. `ops/restore.md` is
+  rewritten around three cases: database only from a dump; new Mac or lost folder
+  from Time Machine; off-site from restic. *Unverified:* that the
+  `mongo:8.0.20` image ships `mongodump`/`mongorestore`. It has for years, but
+  check the first dump appears.
+- **One setup command.** `scripts/setup.sh` creates `persona.md` from the template,
+  generates every secret, fills `UID` / `GID` (`id -u` / `id -g`) and
+  `ALASKA_DATA_ROOT_DIR`, and creates the data folders. It's safe to re-run and never
+  overwrites anything.
+- **Simpler Tailscale.** The Mac is your own device, so there's no tag, no ACL
+  step, no `ufw`, and no SSH. `tailscale serve --bg 3080` is run from the Mac's
+  Tailscale app CLI. `ops/tailscale-acl.hujson` is now an optional
+  `autogroup:self` policy, for tailnets shared with other people. Disabling the
+  Mac's key expiry is optional.
+- **Healthchecks is optional.** On a laptop, "didn't run" usually just means
+  "asleep". `ops/healthchecks.md` now recommends only the digest check, with a
+  2-day grace.
+- **No change to:** LibreChat config, the MCP servers, memory, the persona split,
+  Mongo users, network isolation, or `127.0.0.1:3080` as the only published port.
+- The README's Host setup and Phases 1–5 are replaced by a single "Setup on your
+  Mac" with five parts. Each part keeps its acceptance checks.
+
+## 2026-11-27: private persona, public template
+
+At the owner's request, the persona no longer goes in git, so the repo is safe to
+make public.
+
+- **`persona/persona-template.md`** is committed and public-safe. It's the same
+  prompt as before, with working examples (London, an attic flat), so a fresh
+  setup runs end to end. Its header explains how to use it.
+- **`persona/persona.md`** is now git-ignored. It's your private copy, created
+  with `cp persona/persona-template.md persona/persona.md`, and it's the file the
+  services read (mounted read-only into context-mcp, space-mcp and digest) and
+  that you paste into the agent. The host's copy is the real one: `git pull` never
+  touches it, and `ops/backup.sh` already backs up `persona/`, so restic is its
+  only copy off the host. `ops/restore.md` now restores it from the backup rather
+  than from git.
+- Template improvements reach your copy by hand
+  (`diff persona/persona-template.md persona/persona.md`); nothing merges
+  automatically.
+- Tests check the template always, and your `persona.md` when it exists, for a
+  parsable `Home:` line and a parsable default space. A fresh clone or CI (no
+  `persona.md`) still passes.
+- If `persona.md` is missing on the host, space-mcp exits at start with a message
+  saying how to create it. Because LibreChat waits for space-mcp to be healthy,
+  the stack won't come up half-configured. The `now` refresher and the
+  time/weather tools give the same hint.
+
+## 2026-11-27: spatial context (the assistant's space)
+
+Not in the spec; added at the owner's request. ALASKA now lives somewhere, like a
+person: a space with any number of attributes, set as a default in the persona,
+which the owner can change mid-chat. ALASKA knows the current state in every chat,
+and updates its own state as it acts.
+
+- **The default is in the persona.** A ```yaml block under a new "# Your space"
+  section holds any attributes, nested any way. The model reads it as part of its
+  instructions, and space-mcp parses the same text. A placeholder default (a
+  cluttered attic flat) is there for you to replace.
+- **New `space-mcp` server** (`src/alaska/space_mcp/`, library `src/alaska/space/`)
+  with four tools: `get_space`, `update_space(set, remove, reason, by)`,
+  `reset_space(reason)` and `space_history(n)`.
+  - Changes are `"path = value"` strings plus paths to remove, so any attribute can
+    be added at any depth. The tool schema is deliberately flat (arrays of strings
+    plus two strings); nested-object and union schemas aren't handled reliably by
+    every provider.
+  - Every change records who made it: `owner`, or `assistant` (small, plausible
+    changes to its own state, e.g. "made tea"). The persona makes owner changes
+    authoritative, even when absurd.
+- **State persists across chats, like a home.** It's stored in
+  `/data/space/state.json`, with an append-only `history.jsonl`, and backed up.
+  A lamp switched off stays off until changed or reset. Editing the persona's
+  default re-baselines the live space to the new default, detected by
+  fingerprint and logged.
+- **It's in context by default.** On every change, space-mcp rewrites the `space`
+  memory entry straight away, so the next message and every new chat see the
+  current space without a tool call. This uses the same dynamic-tail mechanism as
+  `now`, so the persona's prompt cache is untouched. `get_space` also re-syncs the
+  entry, which self-heals it if it's edited or deleted in the UI.
+- **The size is bounded.** A change that would push the rendered space past
+  `ALASKA_SPACE_MAX_CHARS` (2,000 characters, about 500 tokens) is refused, with a
+  message asking the model to drop stale attributes in the same call. Because of
+  this, **memory `tokenLimit` is raised from 2,000 to 2,500** (spec 5.3 targets
+  ≤ 2,000) and `charLimit` from 1,200 to 2,000. Job-owned keys take at most
+  about 1,100 tokens (`yesterday` + `this_week` + `now` + `space`), leaving about
+  1,400 for facts about you.
+- **Least privilege.** space-mcp is on the internal network only, with no
+  internet. A new Mongo user `alaska_space` can only read `users` and
+  insert/update `memoryentries`. The persona is mounted read-only; `/data/space`
+  is read-write. If `ALASKA_OWNER_EMAIL` isn't set yet, space-mcp still starts
+  (LibreChat waits for it to be healthy) and just skips the memory sync. Setting
+  the email moved from Phase 3 to Phase 1 in the README for that reason.
+  **Existing Mongo data directories** don't re-run the init script. Create the
+  user by hand with the `createRole`/`createUser` lines for `alaskaSpace` from
+  `mongo/init/01-create-users.js`, run as root in mongosh. Not needed on a fresh
+  install.
+- **YAML 1.2 booleans.** The default space is parsed so that `radio: off` or
+  `lights: on` stay words. Plain YAML 1.1 would turn them into `false`/`true`.
+- `src/alaska/digest/librechat_db.py` moved to `src/alaska/librechat/db.py`, since
+  both the digest and space-mcp now write memory through it.
+- Tests: 25 new, covering default parsing (including a guard on the real
+  persona), changes, rendering, persistence, re-baselining, the size budget, and
+  the MCP tools end to end with a memory-sync failure. 110 tests in total.
+
+## 2026-11-27: time and weather in context by default
+
+The tools alone didn't meet the requirement: the model only saw the time and weather
+when it chose to call a tool, and models skip tool calls on casual messages.
+
+- **New `now` memory entry**, refreshed every 10 minutes by
+  `alaska-digest now` (`ops/crontab`). It holds the local date, time, UTC offset,
+  part of day, and a compact weather summary (now, today, tomorrow, rain in the
+  next 3 hours) for the home location, in about 115 tokens. LibreChat v0.8.9 loads
+  memory from Mongo on every request and injects it into the *dynamic tail* of the
+  system prompt, after the cached persona (`client.js` → `formatMemoryContext` →
+  `additional_instructions`). So this reaches every chat with no tool call, and
+  the persona's prompt cache is untouched. No LLM is involved: it's geocode,
+  forecast, format, then one memory upsert via the existing
+  `LibreChatDB.set_memory`, under the digest's existing least-privilege Mongo user.
+- **Rejected: LibreChat's `{{current_datetime}}` prompt variable** in the persona.
+  It's exact to the second, but (a) if instructions contain any time variable,
+  LibreChat moves the *whole* persona out of the cache-marked prefix
+  (`agents/initialize.ts`), (b) it uses the browser's timezone rather than the
+  home location, and (c) it gives no weather. The trade-off of the `now` entry is
+  a clock up to 10 minutes old. The persona tells the model to call
+  `get_local_time` when the exact minute matters.
+- **The home location is read from the persona file.** `context/home.py` parses
+  the `Home:` line of `persona/persona.md`, which is mounted read-only into the
+  digest and context-mcp containers. The model reads the same line in its
+  instructions, so there's one place to set it. `ALASKA_HOME_LOCATION` is now an
+  override (e.g. while travelling) rather than a second source. Tool calls
+  without a location mean home.
+- `geo`, `clock` and `weather` moved from `context_mcp/` into a shared `context/`
+  library (httpx only), used by both the MCP server and the refresher.
+- `now` is added to `memory.validKeys`, and the memory agent is told never to
+  write it. Total job-owned memory is now about 600 tokens of the 2,000-token
+  limit.
+- **Optional Healthchecks check `alaska-now`** (`ALASKA_HC_NOW_PING_URL`). A dead
+  refresher leaves a stale clock in every chat that the model can't detect.
+- If memory is switched off in a chat, there's no `now` entry; the persona then
+  falls back to calling `get_local_time`.
+- Tests: persona `Home:` parsing (including a guard on the real persona file),
+  the compact formatter and its token size, refresh with a weather outage, and
+  the CLI writing the memory entry. 85 tests in total. The `now` value was also
+  generated once against the live Open-Meteo API, with home read from the real
+  persona.
+
+## 2026-11-27: time and location awareness
+
+Not in the spec; added at the owner's request.
+
+- **New `context-mcp` server** (`src/alaska/context_mcp/`,
+  `docker/context-mcp.Dockerfile`) with two tools:
+  - `get_local_time(location)`: date, time, timezone abbreviation and UTC offset,
+    ISO week and part of day. It's computed locally with `zoneinfo` from the
+    place's IANA timezone, so it's correct across DST and in any zone.
+  - `get_weather(location, days=1..7)`: current conditions, the next 6 hours, and
+    a daily forecast (min/max, conditions, chance and amount of rain, sunrise and
+    sunset, UV when it matters).
+  Data comes from [Open-Meteo](https://open-meteo.com), which is free, needs no
+  API key or account, and is meant for non-commercial use (this is personal use).
+  Place names are geocoded by Open-Meteo too; "City, Country" picks the right
+  Manchester. Results are cached: places for the life of the process, forecasts
+  for 10 minutes.
+- **The location is set in the persona** ("Where you are" → *Home*), as asked. The
+  model passes it to the tools. `ALASKA_HOME_LOCATION` is an optional fallback for
+  calls without a location. Units: `ALASKA_TEMPERATURE_UNIT` (default celsius) and
+  `ALASKA_WIND_SPEED_UNIT` (default mph).
+- **The persona tells the model it has no clock.** It must call `get_local_time`
+  before anything that depends on "now", and `get_weather` for weather, clothing
+  and outdoor plans. The date is deliberately *not* injected into the persona
+  (e.g. via LibreChat's `{{current_datetime}}` prompt variable): the persona is the
+  first thing in every prompt, and a value that changes every message would
+  defeat prompt caching (spec 5.2).
+- **A separate server, not more tools on notes-mcp.** Weather needs the internet,
+  while notes-mcp holds private data on a network with no route out. context-mcp
+  is on the internal and egress networks, holds no data, mounts only the persona
+  (read-only; see the next entry), and runs
+  read-only, non-root and without capabilities. LibreChat's SSRF exemption list
+  gains exactly `context-mcp:8001`.
+- `common/mcp_app.py` now builds both MCP servers (stateless streamable HTTP,
+  `/health`, DNS-rebinding protection off for Docker service names).
+- Tests: geocoding disambiguation, caching and errors, DST and cross-midnight time
+  formatting, and forecast formatting against real Open-Meteo responses recorded
+  on 2026-11-27. An end-to-end MCP client test now covers both servers. 73 tests in
+  total. The tools were also checked once against the live Open-Meteo API.
+
+## 2026-11-27: initial build
+
+First build against [`docs/SPEC.md`](docs/SPEC.md), on LibreChat **v0.8.9**
+(config `1.3.19`). Every deliberate deviation from the spec is listed below, with
+the reason. Spec section numbers are in brackets.
+
+### Deviations from the spec
+
+#### Repository and conventions
+
+- **One Python package instead of per-service projects** [4]. The spec has
+  `notes-mcp/` and `digest/`, each with its own `pyproject.toml`. This repo
+  follows the owner's other Python projects instead: one `src/alaska/` package,
+  one root `pyproject.toml` with an extra per deployable (`notes-mcp`, `digest`),
+  `docker/<name>.Dockerfile`, uv, ruff, mypy `--strict` and pytest-cov via
+  pre-commit, a gitleaks scan in CI, and Terraform with an S3
+  backend and an OIDC bootstrap. Shared rules such as day/week arithmetic and note
+  paths live once, in `common/`. The prompts are in `src/alaska/digest/prompts/`.
+- **Env var names are prefixed** [7.5]. The spec has `OPENROUTER_API_KEY`,
+  `DIGEST_MODEL`, `MONGO_URI`, `NOTES_DIR` and `HC_PING_URL`. Here they are
+  `ALASKA_OPENROUTER_API_KEY`, `ALASKA_DIGEST_MODEL`, `ALASKA_MONGO_URI`,
+  `ALASKA_NOTES_DIR` and `ALASKA_HC_PING_URL`, matching the repo convention of a
+  prefix in pydantic-settings. The prefix is also needed: LibreChat loads `.env`
+  wholesale, and a bare `OPENROUTER_API_KEY` reroutes its built-in OpenAI
+  endpoint to OpenRouter. LibreChat's own key is `OPENROUTER_KEY`, as its docs
+  require. The digest uses a **separate** OpenRouter key so it has its own spend
+  limit.
+- **The spec is kept in the repo** as `docs/SPEC.md`, so this changelog has
+  something to point at.
+- **Terraform for the backup bucket** (not in the spec). The S3 bucket, its
+  lifecycle and policy, and the restic IAM user are code (`terraform/`), deployed
+  by `deploy-terraform.yml`, like the owner's other AWS resources. Nothing else
+  is deployed by CI: the host has no inbound access and pulls `main` itself.
+
+#### Docker Compose [9]
+
+- **`docker-compose.yml` is upstream's file, verbatim, including its unpinned
+  `:latest` images.** All pins and changes are in the override. Upstream's `api`
+  image (`registry.librechat.ai/librechat-ai/librechat-dev:latest`) is replaced
+  with the release image `ghcr.io/librechat-ai/librechat:v0.8.9`. The project
+  moved from `danny-avila` to `LibreChat-AI`, and the old GHCR repository stops at
+  v0.8.8-rc4. Because the base file is untouched, an upgrade is just "replace the
+  file".
+- **Unused upstream services are disabled, not deleted.** `admin-panel`,
+  `meilisearch`, `vectordb` and `rag_api` get `profiles: [disabled]`, so they never
+  start and the base stays verbatim.
+- **`!override` tags** replace upstream's all-interfaces `${PORT}:${PORT}` binding
+  and its `depends_on: rag_api`. This needs Docker Compose ≥ 2.24.4.
+- **Two networks.** `internal` (`internal: true`) holds Mongo and notes-mcp, with no
+  route out. `api` and `digest` are also on `egress`. This goes beyond the spec's
+  "Mongo not published".
+- **The digest is a Compose service** (`profiles: [jobs]`, `docker compose run`)
+  rather than a host Python install. That keeps it pinned and isolated, and lets
+  it reach Mongo by service name.
+
+#### LibreChat configuration [5]
+
+- **Summarisation** [5.4] exists in v0.8.9 as a top-level `summarization` block;
+  the old per-endpoint `summarize` / `summaryModel` keys have been removed. Its
+  trigger is a ratio of the agent's context budget, with no absolute token
+  option, and the chat model has a 1M window, where 60% would be 600k. So the
+  agent caps its own budget at **`maxContextTokens = 75000`**, and
+  `trigger: token_ratio 0.6` fires at about 45k, inside the spec's 40–50k.
+  `retainRecent.turns: 20` is LibreChat's maximum, at the top of the spec's
+  15–20 range. Both prompts (`prompt`, `updatePrompt`) are custom, to keep
+  decisions, commitments, open loops and facts.
+- **Web search uses LibreChat's tool, not OpenRouter's `:online`** [5.5]. The
+  spec's phase-1 choice has two problems. `:online` searches on *every* request,
+  adding cost and latency to "morning" as much as to "latest on X". It applies to
+  a model, not an agent, so a separate "search preset" would lose the persona,
+  memory and notes tools. LibreChat's own `webSearch` is a tool the agent calls
+  only when needed, and it renders its sources in the UI. It uses
+  **Keenable** for search and scraping, which needs no key, with no reranker, so
+  it adds no new infrastructure. Serper is documented as the switch if quality
+  disappoints.
+- **Docker-internal MCP needs an SSRF exemption** [8]. LibreChat blocks private
+  addresses for MCP by default, so `mcpSettings.allowedAddresses:
+  ["notes-mcp:8000"]` exempts exactly that service and port.
+- **The memory agent has custom instructions** [5.3]. They replace LibreChat's
+  default "only when asked" behaviour with the spec's "record durable facts",
+  forbid writing `yesterday`/`this_week`, and forbid sensitive identifiers.
+  `memory.agent.enabled: true` is required in v0.8.9. A per-key `charLimit: 1200`
+  is added on top of the 2,000-token total.
+- **The default agent is referenced by id** [5.2]. Agents live in Mongo, not
+  YAML, so `modelSpecs` carries a placeholder `agent_id` that you replace after
+  creating the agent (README, Phase 1). LibreChat filters out a spec whose agent
+  doesn't exist, so the placeholder is harmless.
+
+#### Digest job [7]
+
+- **The Mongo user is not purely read-only** [7.1, 9]. Writing memory (7.4) needs
+  writes, so `alaska_digest` has a custom role: `find` on the whole LibreChat
+  database, and `insert`/`update` on `memoryentries` only. There is no `remove`
+  and no access to anything else.
+- **Memory is written directly to Mongo** [7.4]. LibreChat does have a memory REST
+  API, but it requires an interactive JWT session, which doesn't work with 2FA for
+  a headless job. The write mirrors LibreChat's own `setMemory` exactly: upsert on
+  `{userId, key, agentId: null}`, `tokenCount` via tiktoken `o200k_base`, and
+  `updated_at`. It lives in one function, `LibreChatDB.set_memory`, with a comment
+  block and a schema test. The spec's fallback (the persona calls
+  `get_day`/`get_week` when the keys are missing) is in the persona too.
+- **Memory values carry their dates**, e.g. `Thu 26 Nov 2026: …` and
+  `Week 2026-W48 (Mon 23 Nov–Thu 26 Nov 2026): …`. If the job stops running, the
+  model can see the memory is stale instead of presenting old news as yesterday.
+  A day without chats sets `yesterday` to "no chats that day" rather than leaving
+  the previous day in place.
+- **One cron entry, not a separate weekly rollup line** [3, 7.3]. `run` digests
+  yesterday and, if yesterday was Sunday, rolls up that ISO week straight after.
+  That's the spec's "Sunday night, after the daily digest", in the same process,
+  so the rollup can never run before its last daily. `weekly --week` remains for
+  manual runs.
+- **`this_week` on Mondays** [7.4]: it covers the ISO week containing the
+  digested day, so on Monday morning it describes the week just ended (labelled
+  with its dates) rather than an empty new week.
+- **Temporary chats are excluded** from digests. You opted out of keeping them.
+- **Front matter is written by the job, not the model** [7.2]. The model writes
+  only the sections, and any front matter it adds itself is stripped. This keeps
+  `date`, `type` and `conversations` exact.
+- **Extra CLI commands**: `daily`, `weekly`, `refresh-memory` and `backfill`,
+  alongside the nightly `run`. Only `run` pings Healthchecks.
+- **Cost logging** [7.5, 13] is per run (tokens and cost from OpenRouter's usage
+  accounting) plus month-to-date spend for the digest's key (`GET /key`). The
+  chat key's spend is visible in OpenRouter's dashboard; this job can't read
+  another key's usage.
+
+#### Notes MCP server [8]
+
+- **A fifth tool, `get_inbox`**, so you can review candidate facts from the phone
+  ("anything in the inbox?") instead of over SSH.
+- **Search is in Python**, not a ripgrep subprocess: same case-insensitive
+  substring behaviour, and no extra binary in a read-only container.
+- **Stateless streamable HTTP, with DNS-rebinding protection off.** The MCP SDK's
+  protection only allows `localhost` Host headers, which would reject LibreChat's
+  `notes-mcp:8000`. The server is only reachable on the internal network, and a
+  test asserts that the service-name Host header is accepted.
+- The output cap is enforced as **8,000 characters** (≈2,000 tokens).
+
+#### Backups [12]
+
+- **The restic IAM user has Get/Put/Delete/List, not just Put and List.** restic
+  reads its own config, index and locks, and deletes lock files and pruned packs;
+  with only PutObject and ListBucket it can't run at all. Bucket versioning plus
+  no `s3:DeleteObjectVersion` means a compromised host still can't destroy
+  history.
+- **The 90-day lifecycle rule applies to noncurrent versions only.** Expiring live
+  objects in a restic repository would delete pack files that snapshots still
+  reference. Snapshot retention (about 90 days: 14 daily, 8 weekly, 3 monthly) is
+  `restic forget --prune`, on Sundays.
+- **More is backed up**: LibreChat uploads and images, and `.env.backup`, as well
+  as the spec's list. All of it is encrypted by restic.
+- **Backup credentials live in `.env.backup`**, not `.env`, because LibreChat
+  loads `.env` into its own process.
+- **restic runs from its pinned image** (`restic/restic:0.18.1`). The host needs
+  only Docker.
+- **The restore test log is in `ops/restore.md`** (linked from the README), next to
+  the procedure it records.
+
+### Not yet done or verified
+
+- **No live stack run yet.** Docker wasn't running on the build machine, so the
+  containers haven't been built or started, and LibreChat hasn't parsed
+  `librechat.yaml`. Statically verified: `docker compose config` resolves the
+  intended services, ports and networks; both Terraform roots pass `validate`
+  and `fmt`; the shell scripts parse. The Python code passes 55 tests (93%
+  coverage, including a real MCP client/server round trip over HTTP), mypy
+  `--strict` and ruff.
+- Phase 1–5 acceptance checks (README) need the real host, accounts and keys.
+- The restore test isn't done yet (spec 12 requires one).
+- Phase 6 video spike: not started. The plan is in the README.
+- The persona (now `persona/persona-template.md`, copied to your private
+  `persona.md`) is a first draft for you to review (spec 6).
+
+### Not carried over from the template repos
+
+- **No versioning.** Market-Regime-Detector's CalVer bump (`scripts/bump_calver.py`
+  and the `version_bump` CI job, which needs `GH_ADMIN_TOKEN`) was removed at the
+  owner's request. `pyproject.toml` keeps a static `version = "0.1.0"` only because
+  hatchling requires the field. The host tracks `main`.

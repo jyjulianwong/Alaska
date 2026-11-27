@@ -1,0 +1,276 @@
+# ALASKA's changes to LibreChat's official docker-compose.yml.
+#
+# docker-compose.yml is upstream's file for the pinned release, byte for byte
+# (LibreChat-AI/LibreChat v0.8.9). Every change lives here, so upgrading means
+# replacing that file and re-reading this one — see README "Upgrading LibreChat".
+#
+# Needs Docker Compose >= 2.24.4 for the `!override` tag (replaces a list instead of
+# appending to it — without it, upstream's all-interfaces port binding would stay).
+#
+# Exposure: the only published port is LibreChat on 127.0.0.1:3080, which
+# `tailscale serve` proxies onto the tailnet. Mongo, notes-mcp and space-mcp are
+# on an `internal: true` network with no route in or out; context-mcp also has egress
+# (it fetches weather) but publishes nothing.
+
+x-digest: &digest
+  build:
+    context: .
+    dockerfile: docker/digest.Dockerfile
+  image: alaska-digest:local
+  user: "${UID}:${GID}"
+  depends_on:
+    mongodb:
+      condition: service_healthy
+  environment:
+    ALASKA_MONGO_URI: mongodb://alaska_digest:${MONGO_DIGEST_PASSWORD}@mongodb:27017/LibreChat?authSource=LibreChat
+    ALASKA_OPENROUTER_API_KEY: ${ALASKA_OPENROUTER_API_KEY:-}
+    ALASKA_DIGEST_MODEL: ${ALASKA_DIGEST_MODEL:-anthropic/claude-haiku-5.5}
+    ALASKA_OWNER_EMAIL: ${ALASKA_OWNER_EMAIL:-}
+    ALASKA_HC_PING_URL: ${ALASKA_HC_PING_URL:-}
+    ALASKA_HC_NOW_PING_URL: ${ALASKA_HC_NOW_PING_URL:-}
+    ALASKA_DIGEST_AFTER_HOUR: ${ALASKA_DIGEST_AFTER_HOUR:-3}
+    ALASKA_PERSONA_PATH: /persona/persona.md
+    ALASKA_HOME_LOCATION: ${ALASKA_HOME_LOCATION:-}
+    ALASKA_TEMPERATURE_UNIT: ${ALASKA_TEMPERATURE_UNIT:-celsius}
+    ALASKA_WIND_SPEED_UNIT: ${ALASKA_WIND_SPEED_UNIT:-mph}
+    ALASKA_NOTES_DIR: /data/notes
+    ALASKA_TIMEZONE: ${ALASKA_TIMEZONE:-Europe/London}
+    ALASKA_LOG_LEVEL: ${ALASKA_LOG_LEVEL:-INFO}
+    TZ: ${ALASKA_TIMEZONE:-Europe/London}
+  volumes:
+    - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/notes:/data/notes
+    - ./persona:/persona:ro
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [internal, egress]
+
+services:
+  api:
+    # Upstream tracks `librechat-dev:latest`; pin the release image instead.
+    image: ghcr.io/librechat-ai/librechat:v0.8.9
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:3080:3080"
+    depends_on: !override
+      mongodb:
+        condition: service_healthy
+      notes-mcp:
+        condition: service_healthy
+      context-mcp:
+        condition: service_healthy
+      space-mcp:
+        condition: service_healthy
+    environment:
+      - MONGO_URI=mongodb://librechat:${MONGO_LIBRECHAT_PASSWORD:?set MONGO_LIBRECHAT_PASSWORD in .env}@mongodb:27017/LibreChat?authSource=LibreChat
+    volumes:
+      # Same container targets as upstream, so these replace its ./images etc.
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/images:/app/client/public/images
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/uploads:/app/uploads
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/logs:/app/logs
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/skill:/app/skill
+    networks: [internal, egress]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  mongodb:
+    restart: unless-stopped
+    # Auth on (upstream runs --noauth). Users are created on first start by
+    # mongo/init/01-create-users.js — only when the data directory is empty.
+    command: !override ["mongod", "--auth", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
+      MONGO_LIBRECHAT_PASSWORD: ${MONGO_LIBRECHAT_PASSWORD}
+      MONGO_DIGEST_PASSWORD: ${MONGO_DIGEST_PASSWORD:?set MONGO_DIGEST_PASSWORD in .env}
+      MONGO_SPACE_PASSWORD: ${MONGO_SPACE_PASSWORD:?set MONGO_SPACE_PASSWORD in .env}
+      MONGO_BACKUP_PASSWORD: ${MONGO_BACKUP_PASSWORD:?set MONGO_BACKUP_PASSWORD in .env}
+    volumes:
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/mongo:/data/db
+      - ./mongo/init:/docker-entrypoint-initdb.d:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  notes-mcp:
+    build:
+      context: .
+      dockerfile: docker/notes-mcp.Dockerfile
+    image: alaska-notes-mcp:local
+    container_name: alaska-notes-mcp
+    restart: unless-stopped
+    user: "${UID}:${GID}"
+    # Only what it needs — not the whole .env.
+    environment:
+      ALASKA_NOTES_DIR: /data/notes
+      ALASKA_TIMEZONE: ${ALASKA_TIMEZONE:-Europe/London}
+      ALASKA_LOG_LEVEL: ${ALASKA_LOG_LEVEL:-INFO}
+      TZ: ${ALASKA_TIMEZONE:-Europe/London}
+    volumes:
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/notes:/data/notes:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Local time + weather tools. Needs outbound internet (Open-Meteo), holds no
+  # data; mounts only the persona, read-only.
+  context-mcp:
+    build:
+      context: .
+      dockerfile: docker/context-mcp.Dockerfile
+    image: alaska-context-mcp:local
+    container_name: alaska-context-mcp
+    restart: unless-stopped
+    user: "${UID}:${GID}"
+    environment:
+      ALASKA_PERSONA_PATH: /persona/persona.md
+      ALASKA_HOME_LOCATION: ${ALASKA_HOME_LOCATION:-}
+      ALASKA_TEMPERATURE_UNIT: ${ALASKA_TEMPERATURE_UNIT:-celsius}
+      ALASKA_WIND_SPEED_UNIT: ${ALASKA_WIND_SPEED_UNIT:-mph}
+      ALASKA_LOG_LEVEL: ${ALASKA_LOG_LEVEL:-INFO}
+    volumes:
+      # Home location = the persona's `Home:` line (src/alaska/context/home.py).
+      - ./persona:/persona:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal, egress]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # The assistant's surroundings: default from the persona's "# Your space" block,
+  # live state in /data/space, mirrored into the `space` memory entry on every
+  # change. Internal network only: no internet.
+  space-mcp:
+    build:
+      context: .
+      dockerfile: docker/space-mcp.Dockerfile
+    image: alaska-space-mcp:local
+    container_name: alaska-space-mcp
+    restart: unless-stopped
+    user: "${UID}:${GID}"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      ALASKA_MONGO_URI: mongodb://alaska_space:${MONGO_SPACE_PASSWORD}@mongodb:27017/LibreChat?authSource=LibreChat
+      ALASKA_OWNER_EMAIL: ${ALASKA_OWNER_EMAIL:-}
+      ALASKA_PERSONA_PATH: /persona/persona.md
+      ALASKA_SPACE_DIR: /data/space
+      ALASKA_TIMEZONE: ${ALASKA_TIMEZONE:-Europe/London}
+      ALASKA_LOG_LEVEL: ${ALASKA_LOG_LEVEL:-INFO}
+      TZ: ${ALASKA_TIMEZONE:-Europe/London}
+    volumes:
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/space:/data/space
+      - ./persona:/persona:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # Runs forever, replacing host cron (a sleeping laptop would skip cron jobs):
+  # refreshes `now` every 10 min and runs the nightly digest, catching up any
+  # days missed while the Mac was asleep or off (src/alaska/digest/scheduler.py).
+  scheduler:
+    <<: *digest
+    container_name: alaska-scheduler
+    restart: unless-stopped
+    init: true # forward `docker compose stop` to Python promptly
+    command: ["schedule"]
+
+  # The same image for manual runs, never started by `up`:
+  #   docker compose run --rm digest daily --date 2026-11-26
+  #   docker compose run --rm digest backfill --from D --to D
+  #   docker compose run --rm digest now
+  digest:
+    <<: *digest
+    profiles: [jobs]
+
+  # Daily compressed Mongo dumps into the data folder, so Time Machine (or any
+  # file backup) captures a consistent copy of the database rather than live
+  # WiredTiger files. Dumps on start, then every 24 hours of awake time; keeps 14.
+  mongo-dump:
+    image: docker.io/library/mongo:8.0.20
+    container_name: alaska-mongo-dump
+    restart: unless-stopped
+    user: "${UID}:${GID}"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGO_PW: ${MONGO_BACKUP_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          dump_path=/dumps/mongo-$$(date +%Y%m%d-%H%M%S).archive.gz
+          if mongodump --quiet --host mongodb --username alaska_backup --password "$$MONGO_PW" \
+               --authenticationDatabase admin --archive="$$dump_path.tmp" --gzip; then
+            mv "$$dump_path.tmp" "$$dump_path" && echo "dumped $$dump_path"
+          else
+            rm -f "$$dump_path.tmp"; echo "mongodump failed" >&2
+          fi
+          ls -1t /dumps/mongo-*.archive.gz 2>/dev/null | tail -n +15 | xargs -r rm -f
+          sleep 86400
+        done
+    volumes:
+      - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/backups/mongo:/dumps
+    networks: [internal]
+
+  # Not used in v1 (spec section 9). Disabled rather than deleted so upstream's
+  # file stays untouched; enable one by removing its `profiles` line here.
+  admin-panel:
+    profiles: [disabled]
+  meilisearch:
+    profiles: [disabled]
+  vectordb:
+    profiles: [disabled]
+  rag_api:
+    profiles: [disabled]
+
+networks:
+  # No route to the outside world or the host: Mongo and notes-mcp only.
+  internal:
+    internal: true
+  # LibreChat (OpenRouter, web search), context-mcp (Open-Meteo) and the digest
+  # job (OpenRouter) only.
+  egress: {}
