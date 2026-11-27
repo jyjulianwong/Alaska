@@ -143,3 +143,40 @@ def test_corrupt_state_is_treated_as_first_run(tmp_path: Path, contents: str) ->
     clock, jobs = Clock(datetime(2026, 11, 27, 9, 0, tzinfo=UTC)), Jobs()
     _scheduler(tmp_path, clock, jobs).tick()
     assert jobs.days == [date(2026, 11, 26)]
+
+
+def test_not_ready_is_a_quiet_warning_with_a_short_retry(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from alaska.digest.scheduler import NotReadyError
+
+    clock, jobs = Clock(datetime(2026, 11, 27, 18, 19, tzinfo=UTC)), Jobs()
+    calls: list[date] = []
+
+    def not_registered(day: date) -> None:
+        calls.append(day)
+        if len(calls) == 1:
+            raise NotReadyError("no LibreChat account yet")
+        jobs.digest_day(day)
+
+    def now_not_registered() -> None:
+        raise NotReadyError("no LibreChat account yet")
+
+    s = Scheduler(
+        tmp_path / "notes" / ".schedule-state.json",
+        tz_name="Europe/London",
+        clock=clock,
+        refresh_now=now_not_registered,
+        digest_day=not_registered,
+        refresh_memory=jobs.refresh_memory,
+    )
+    with caplog.at_level("WARNING"):
+        s.tick()
+    assert [r.levelname for r in caplog.records] == ["WARNING", "WARNING"]
+    assert all(r.exc_info is None for r in caplog.records)  # no tracebacks
+    clock.advance(minutes=4)
+    s.tick()
+    assert len(calls) == 1  # waiting
+    clock.advance(minutes=1)  # 5 min, not the 30-min failure back-off
+    s.tick()
+    assert jobs.days == [date(2026, 11, 26)]

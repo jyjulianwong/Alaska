@@ -281,3 +281,21 @@ def test_space_server_reports_memory_sync_failure(tmp_path: Path) -> None:
         )
     assert "warning: saved, but the memory entry couldn't be updated" in text
     assert store.current().space["a"] == "b"  # the change itself still landed
+
+
+class UnregisteredMemory:
+    def write(self, value: str) -> None:
+        from alaska.librechat.db import OwnerNotFoundError
+
+        raise OwnerNotFoundError("no LibreChat account yet")
+
+
+def test_space_server_before_registration_is_a_note_not_a_warning(tmp_path: Path) -> None:
+    port = free_port()
+    mcp, store, _ = build_server(_settings(tmp_path, port), UnregisteredMemory(), now=lambda: NOW)
+    with serving(mcp, port) as url:
+        _, (text,) = call_tools(
+            url, [("update_space", {"set": ["a = b"], "reason": "x", "by": "owner"})]
+        )
+    assert "note: saved; it reaches memory once the owner's account exists" in text
+    assert store.current().space["a"] == "b"

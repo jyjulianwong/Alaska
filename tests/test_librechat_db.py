@@ -12,7 +12,7 @@ import pytest
 from bson import ObjectId
 
 from alaska.common.notes_paths import day_bounds
-from alaska.librechat.db import LibreChatDB, count_tokens, message_text
+from alaska.librechat.db import LibreChatDB, OwnerNotFoundError, count_tokens, message_text
 from tests.conftest import TODAY
 
 OWNER = ObjectId()
@@ -69,7 +69,7 @@ def db() -> Any:
 def test_owner_id(db: Any) -> None:
     store = LibreChatDB(db)
     assert store.owner_id("Owner@Example.com") == OWNER
-    with pytest.raises(LookupError):
+    with pytest.raises(OwnerNotFoundError, match="Register with that email"):
         store.owner_id("nobody@example.com")
 
 

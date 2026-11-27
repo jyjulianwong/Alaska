@@ -193,6 +193,7 @@ Chosen from OpenRouter's live model list on 2026-11-27. Change them in
 | **MEMORY_MODEL** | `anthropic/claude-haiku-5.5` | 0.10 · 0.50 | Cheap, fast, and reliable at tool calls. The memory agent works entirely by calling `set_memory` / `delete_memory`. Also used for chat titles and summarisation. |
 | **DIGEST_MODEL** | `anthropic/claude-haiku-5.5` | 0.10 · 0.50 | Cheap, with a 1M context, and good at "summarise only what's there". The same model as memory, so your private transcripts go to as few providers as possible. (`deepseek/deepseek-v4.1-flash` is marginally cheaper but would add another provider.) |
 | *Fallback* | `anthropic/claude-sonnet-5.5` | 2.00 · 10.00 | Listed in the endpoint so you can switch the agent to it for hard reasoning. |
+| *Alternative* | `x-ai/grok-4.20` | 1.25 · 2.50 | Added at your request. Text, image and file input, tool calling, 2M context. Pick it in the model picker or the Agent Builder. |
 
 **Rough cost:** the digest is well under $0.10/month. Chat depends on usage: on the
 order of $5–15/month for daily phone use with summarisation keeping contexts
@@ -301,9 +302,11 @@ Everything runs from the repo folder. Each part ends with what to check.
    - **Capabilities:** *Web Search* on, file upload on.
    - **MCP tools:** **ALASKA notes** (5), **ALASKA context** (2) and **ALASKA space**
      (4), all of their tools.
-2. Save, then copy the agent's id (`agent_…`). In `librechat.yaml`, replace
-   `agent_id: "agent_REPLACE_ME"` with it, run `docker compose restart api`, and
-   commit the change.
+2. Save, then copy the agent's id (`agent_…`). In `librechat.yaml`, **uncomment
+   the `modelSpecs:` block** and replace `agent_PASTE_YOUR_ID_HERE` with the id.
+   Run `docker compose restart api`, reload the page, and commit the change. (The
+   block ships commented out: a default spec pointing at an agent that doesn't
+   exist breaks every new chat with "Unable to load this chat's model or agent".)
 3. Within ten minutes the scheduler writes `now`. Check the **Memories** panel
    shows `now` and `space`.
 

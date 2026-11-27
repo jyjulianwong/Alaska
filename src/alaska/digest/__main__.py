@@ -32,8 +32,8 @@ from alaska.context.home import home_location
 from alaska.context.now import KEY_NOW, refresh_now
 from alaska.digest.openrouter import OpenRouterClient
 from alaska.digest.pipeline import Digester
-from alaska.digest.scheduler import Scheduler
-from alaska.librechat.db import LibreChatDB
+from alaska.digest.scheduler import NotReadyError, Scheduler
+from alaska.librechat.db import LibreChatDB, OwnerNotFoundError
 
 logger = logging.getLogger("alaska.digest")
 
@@ -126,8 +126,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+EXIT_NOT_READY = 2
+
+
 def _now(settings: Settings) -> int:
-    """Refresh the `now` memory entry. No LLM involved: geocode + forecast + format."""
+    """Refresh the `now` memory entry. No LLM involved: geocode + forecast + format.
+
+    Returns 0 on success, EXIT_NOT_READY if the owner hasn't registered yet, 1 on error.
+    """
     ping = settings.hc_now_ping_url
     healthchecks.ping(ping, "/start")
     try:
@@ -139,6 +145,9 @@ def _now(settings: Settings) -> int:
         logger.info("refreshed `now` memory", extra={"data": {"tokens": tokens, "value": value}})
         healthchecks.ping(ping, "")
         return 0
+    except OwnerNotFoundError as exc:
+        logger.warning(f"`now` not written: {exc}")
+        return EXIT_NOT_READY
     except Exception as exc:
         logger.exception("`now` refresh failed")
         healthchecks.ping(ping, "/fail", body=f"{type(exc).__name__}: {exc}")
@@ -168,7 +177,10 @@ def _schedule(settings: Settings) -> None:
     """The `scheduler` service: replaces host cron, which a sleeping laptop would skip."""
 
     def refresh_now_job() -> None:
-        if _now(settings) != 0:
+        rc = _now(settings)
+        if rc == EXIT_NOT_READY:
+            raise NotReadyError("owner not registered yet (logged above)")
+        if rc != 0:
             raise RuntimeError("`now` refresh failed (logged above)")
 
     def with_digester(job_name: str, work: Callable[[Digester], None]) -> None:
@@ -188,6 +200,8 @@ def _schedule(settings: Settings) -> None:
                 },
             )
             healthchecks.ping(settings.hc_ping_url, "")
+        except OwnerNotFoundError as exc:
+            raise NotReadyError(str(exc)) from exc  # not a failure: no /fail ping
         except Exception as exc:
             healthchecks.ping(settings.hc_ping_url, "/fail", body=f"{type(exc).__name__}: {exc}")
             raise

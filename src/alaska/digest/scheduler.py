@@ -27,6 +27,11 @@ from zoneinfo import ZoneInfo
 logger = logging.getLogger(__name__)
 
 
+class NotReadyError(Exception):
+    """A job can't run *yet* (e.g. the owner hasn't registered). Logged as one
+    warning line, retried soon, and never reported as a failure."""
+
+
 class Scheduler:
     def __init__(
         self,
@@ -40,6 +45,7 @@ class Scheduler:
         digest_after_hour: int = 3,
         now_interval: timedelta = timedelta(minutes=10),
         retry_after: timedelta = timedelta(minutes=30),
+        not_ready_retry_after: timedelta = timedelta(minutes=5),
         max_catchup_days: int = 7,
     ) -> None:
         self._state_path = state_path
@@ -51,6 +57,7 @@ class Scheduler:
         self._digest_after_hour = digest_after_hour
         self._now_interval = now_interval
         self._retry_after = retry_after
+        self._not_ready_retry_after = not_ready_retry_after
         self._max_catchup = max_catchup_days
         self._next_now: datetime | None = None  # None → due immediately
         self._digest_retry_at: datetime | None = None
@@ -77,6 +84,8 @@ class Scheduler:
             return
         try:
             self._refresh_now()
+        except NotReadyError as exc:
+            logger.warning(f"`now` not refreshed yet: {exc}")
         except Exception:
             logger.exception("scheduled `now` refresh failed")
         # Success or failure, try again next interval (`now` is cheap and has no
@@ -106,6 +115,9 @@ class Scheduler:
                 day += timedelta(days=1)
             self._refresh_memory(target)
             self._digest_retry_at = None
+        except NotReadyError as exc:
+            logger.warning(f"digest waiting: {exc}")
+            self._digest_retry_at = now + self._not_ready_retry_after
         except Exception:
             logger.exception(
                 "scheduled digest failed; will retry",

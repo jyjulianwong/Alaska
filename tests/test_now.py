@@ -148,3 +148,18 @@ def test_cli_now_writes_memory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
 def test_cli_now_fails_without_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("ALASKA_PERSONA_PATH", str(tmp_path / "missing.md"))
     assert cli.main(["now"]) == 1
+
+
+def test_cli_now_before_registration_is_not_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    client: Any = mongomock.MongoClient()  # no users yet
+    monkeypatch.setattr(cli, "_mongo", lambda settings: client)
+    monkeypatch.setattr(cli, "_http_client", lambda: FakeOpenMeteo().client())
+    persona_path = tmp_path / "persona.md"
+    persona_path.write_text("Home: **Manchester, United Kingdom**")
+    monkeypatch.setenv("ALASKA_PERSONA_PATH", str(persona_path))
+    monkeypatch.setenv("ALASKA_OWNER_EMAIL", "owner@example.com")
+    monkeypatch.setenv("ALASKA_OPEN_METEO_GEOCODING_URL", "https://geo.test/v1")
+    monkeypatch.setenv("ALASKA_OPEN_METEO_FORECAST_URL", "https://fc.test/v1")
+    assert cli.main(["now"]) == cli.EXIT_NOT_READY

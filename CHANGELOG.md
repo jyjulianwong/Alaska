@@ -2,6 +2,39 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-11-27: first run on the Mac
+
+The first `docker compose up` worked: all seven services healthy, and LibreChat
+accepted `librechat.yaml`. Two startup log lines, both LibreChat's own:
+
+- **`[schedules] scheduler NOT started … set SCHEDULES_SINGLE_PROCESS=true`
+  (error).** LibreChat v0.8.9's experimental "scheduled chats" engine won't arm
+  without Redis unless told that only one LibreChat process runs. That's true
+  here, so `SCHEDULES_SINGLE_PROCESS=true` is now set on the `api` service in
+  `docker-compose.override.yml`. Scheduled chats stay disabled: they need
+  `interface.schedules` in `librechat.yaml`, which we don't set. This is unrelated
+  to ALASKA's own `scheduler` container.
+- **`RAG API is either not running …` (warning), expected.** RAG is disabled on
+  purpose (spec 9). LibreChat pings it unconditionally at startup
+  (`packages/api/src/app/checks.ts`), so the warning stays. Effect: uploading
+  documents for file search / RAG won't work. Image uploads to the vision model
+  don't use RAG and are unaffected. To enable RAG later, remove `profiles:
+  [disabled]` from `rag_api` and `vectordb`.
+- **Added `x-ai/grok-4.20`** to the OpenRouter model list, at your request (slug checked against OpenRouter's live list: text/image/file input, tools, 2M context, $1.25/$2.50 per M tokens).
+- **The default model spec now ships commented out.** It pointed at the
+  placeholder `agent_REPLACE_ME`, and LibreChat doesn't skip a default spec whose
+  agent is missing, as I'd assumed: every new chat failed with "Unable to load
+  this chat's model or agent. Retry." Uncomment it once the ALASKA agent exists
+  (README, part 3).
+- **"Owner not registered yet" is now a state, not an error.** Before the owner
+  registers, the scheduler logged a full traceback every 10 minutes (`now`) and put
+  the digest into its 30-minute failure back-off. `LibreChatDB.owner_id` now raises
+  `OwnerNotFoundError`, with a message saying to register with
+  `ALASKA_OWNER_EMAIL`. The scheduler treats it as `NotReadyError`: one warning
+  line, no traceback, no Healthchecks `/fail`, and the digest retries in 5 minutes.
+  `alaska-digest now` exits 2 for this case. space-mcp returns a note instead of
+  its sync warning. 3 new tests.
+
 ## 2026-11-27: naming rule for folders and files
 
 Every name we control now says what kind of location it holds: folders end in

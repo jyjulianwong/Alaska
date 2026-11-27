@@ -47,6 +47,11 @@ class Conversation:
     messages: list[Message] = field(default_factory=list)
 
 
+class OwnerNotFoundError(LookupError):
+    """ALASKA_OWNER_EMAIL has no LibreChat account (yet). Normal on a fresh setup
+    until the owner registers; callers treat it as "not ready", not as a failure."""
+
+
 class LibreChatDB:
     def __init__(self, db: Database[dict[str, Any]]) -> None:
         self._db = db
@@ -54,7 +59,10 @@ class LibreChatDB:
     def owner_id(self, email: str) -> ObjectId:
         user = self._db["users"].find_one({"email": email.lower()}, {"_id": 1})
         if user is None:
-            raise LookupError(f"no LibreChat user with email {email!r}")
+            raise OwnerNotFoundError(
+                f"no LibreChat account for ALASKA_OWNER_EMAIL={email!r} yet. Register "
+                "with that email (or fix it in .env); this retries automatically"
+            )
         owner: ObjectId = user["_id"]
         return owner
 

@@ -37,6 +37,7 @@ endpoints:
           - "google/gemini-3.8-flash"     # CHAT_MODEL
           - "anthropic/claude-haiku-5.5"  # MEMORY_MODEL (and titles, summaries)
           - "anthropic/claude-sonnet-5.5" # stronger fallback for hard questions
+          - "x-ai/grok-4.20"              # text/image/file, tools, 2M context ($1.25/$2.50 per M)
         fetch: false # pinned list: no surprise model swaps
       titleConvo: true
       titleModel: "anthropic/claude-haiku-5.5"
@@ -46,10 +47,10 @@ endpoints:
 # ---------------------------------------------------------------------------
 # Default agent (spec 5.2)
 # https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/model_specs
-# Agents live in Mongo, not in this file: create "ALASKA" in the Agent Builder
-# (README "Phase 1"), then paste its id below and `docker compose restart api`.
-# Until then LibreChat filters this spec out (unknown agent) and falls back to
-# the normal model picker.
+# Agents live in Mongo, not in this file. The id below must be an agent that
+# exists: a default spec pointing at a missing agent breaks every new chat
+# ("Unable to load this chat's model or agent"). If you recreate the agent,
+# paste the new id here, `docker compose restart api`, and reload the page.
 # ---------------------------------------------------------------------------
 modelSpecs:
   prioritize: true
@@ -60,7 +61,7 @@ modelSpecs:
       description: "Awkward, Lazy, Antisocial, Suspicious, Kinda-meh Assistant"
       default: true
       preset:
-        agent_id: "agent_REPLACE_ME"
+        agent_id: "agent_jwX6XYG3W4zXIUJB1dzL6"
 
 # ---------------------------------------------------------------------------
 # Long-term memory (spec 5.3)

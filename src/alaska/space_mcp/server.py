@@ -26,7 +26,7 @@ from pymongo import MongoClient
 from alaska.common.logging import configure_logging
 from alaska.common.mcp_app import new_server
 from alaska.common.settings import Settings, get_settings
-from alaska.librechat.db import LibreChatDB
+from alaska.librechat.db import LibreChatDB, OwnerNotFoundError
 from alaska.space.default import parse_default_space
 from alaska.space.state import Space, SpaceError, render
 from alaska.space.store import Snapshot, SpaceStore
@@ -93,6 +93,9 @@ def build_server(
         try:
             memory.write(store.memory_value(snapshot or store.current()))
             return ""
+        except OwnerNotFoundError as exc:
+            logger.warning(f"`space` memory not written yet: {exc}")
+            return "\n\n(note: saved; it reaches memory once the owner's account exists)"
         except Exception:
             logger.exception("couldn't write `space` memory")
             return (

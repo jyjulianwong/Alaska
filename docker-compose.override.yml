@@ -64,6 +64,10 @@ services:
         condition: service_healthy
     environment:
       - MONGO_URI=mongodb://librechat:${MONGO_LIBRECHAT_PASSWORD:?set MONGO_LIBRECHAT_PASSWORD in .env}@mongodb:27017/LibreChat?authSource=LibreChat
+      # Exactly one LibreChat process and no Redis: say so, or v0.8.9 logs an error
+      # at every start and refuses its (experimental, unused) scheduled-chats engine.
+      # Scheduled chats stay off: librechat.yaml has no `interface.schedules`.
+      - SCHEDULES_SINGLE_PROCESS=true
     volumes:
       # Same container targets as upstream, so these replace its ./images etc.
       - ./librechat.yaml:/app/librechat.yaml:ro
