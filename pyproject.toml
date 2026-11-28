@@ -44,8 +44,8 @@ dev = [
     "pytest-cov>=6.0,<7.0",
     "pytest>=8.3,<9.0",
     "respx>=0.21,<1.0",
-    "types-pyyaml>=6.0,<7.0",
     "ruff>=0.15,<1.0",
+    "types-pyyaml>=6.0,<7.0",
 ]
 
 [project.scripts]

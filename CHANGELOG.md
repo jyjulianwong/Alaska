@@ -2,6 +2,44 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-11-28: temporary iOS home-screen layout patch (TODO: LibreChat#4891)
+
+In the iOS home-screen app, LibreChat v0.8.9's composer ignores the bottom safe area:
+its square bottom corners are clipped by the display and its controls sit in the
+home-indicator zone. Upstream's earlier report (#4891) was locked without a fix; a
+new report is drafted in `TODO.md`. LibreChat has no custom-CSS setting, so ALASKA
+injects a small script into LibreChat's own page:
+
+- `ops/librechat-overrides/alaska-mobile.js`: in standalone mode only, finds the
+  composer by shape (rounded top, square bottom corners), not by its generated
+  class names, and adds `env(safe-area-inset-bottom)` padding. A MutationObserver
+  re-applies it when the single-page app re-mounts the composer.
+- `scripts/patch_librechat_index.sh`: copies `index.html` out of the pinned image
+  and adds one `<script>` tag. The output is git-ignored and version-specific (it
+  references hashed bundles), so it is re-run on every LibreChat upgrade (new
+  README upgrade step) and by `setup.sh`.
+- `docker-compose.override.yml` mounts both into `api`. LibreChat reads
+  `index.html` once at startup and still applies its own injections on top. The
+  service worker doesn't cache `index.html`, and the page has no CSP today; the
+  script is loaded from a separate file anyway, so a future CSP is less likely to
+  block it.
+- Every piece is tagged `TODO: LibreChat#4891`, so `grep -rn "TODO: LibreChat#4891"`
+  finds everything to delete once upstream fixes it.
+- The patch script also adds `viewport-fit=cover` to LibreChat's viewport tag.
+  The first version left it out, and on the phone the padding didn't show: iOS
+  reports `env(safe-area-inset-bottom)` as 0 without it. This is the same fix as
+  Anon-OpenRouter-Chat's. Side effect: LibreChat's mobile `BottomBar` (the only
+  place it uses the safe area itself) now gets its intended padding too.
+- `viewport-fit=cover` also let the page run under the status bar, which hid
+  LibreChat's header. `alaska-mobile.js` now also adds a style rule (standalone
+  mode only) that pads LibreChat's root layout box
+  (`#root div.flex[style*="100dvh"]`) by `env(safe-area-inset-top)`. Full-screen
+  dialogs (e.g. the tools marketplace on mobile) aren't padded and may still sit
+  under the status bar.
+- The script writes the page in place (same inode). If a file is replaced instead,
+  the running container's single-file bind mount keeps the old copy. After
+  regenerating, `docker compose up -d --force-recreate api` is the safe restart.
+
 ## 2026-11-27: first run on the Mac
 
 The first `docker compose up` worked: all seven services healthy, and LibreChat

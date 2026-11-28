@@ -75,6 +75,12 @@ services:
       - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/uploads:/app/uploads
       - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/logs:/app/logs
       - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/librechat/skill:/app/skill
+      # TODO: LibreChat#4891 workaround. Remove these two mounts once LibreChat pads
+      # its composer for the iOS bottom safe area (see TODO.md → "Reporting it
+      # upstream"). index.html is generated per LibreChat version by
+      # scripts/patch_librechat_index.sh: re-run it after every upgrade.
+      - ./ops/librechat-overrides/index.html:/app/client/dist/index.html:ro
+      - ./ops/librechat-overrides/alaska-mobile.js:/app/client/dist/alaska/alaska-mobile.js:ro
     networks: [internal, egress]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health >/dev/null 2>&1 || exit 1"]

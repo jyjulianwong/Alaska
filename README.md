@@ -171,7 +171,8 @@ sequenceDiagram
 │                                 #   space-mcp, digest (also runs the scheduler)
 ├── mongo/init/                   # first-start Mongo users (least privilege per client)
 ├── ops/                          # restore.md, backup.sh (optional off-site), healthchecks.md,
-│                                 #   tailscale-acl.hujson (optional)
+│                                 #   tailscale-acl.hujson (optional), librechat-overrides/
+│                                 #   (temporary iOS layout patch; TODO: LibreChat#4891)
 ├── terraform/                    # S3 backup bucket + restic IAM user
 │   └── bootstrap/                #   state bucket, lock table, CI OIDC role (scripts/bootstrap.sh)
 ├── scripts/                      # setup.sh (one-time local setup), generate_secrets.sh,
@@ -695,6 +696,38 @@ docker compose up -d --build
 `persona-template.md`, see
 [Updating your agent's persona](#updating-your-agents-persona).
 
+### iOS home-screen layout patch (temporary)
+
+<!-- TODO: LibreChat#4891 workaround. Delete this section once fixed upstream. -->
+
+In the iOS home-screen app, LibreChat v0.8.9's message box ignores the iPhone's
+bottom safe area: its square bottom corners are clipped by the rounded display and
+its controls sit in the home-indicator zone. That's an upstream bug (reported; the
+earlier report #4891 was locked unfixed). Until it's fixed, ALASKA adds a small
+script to LibreChat's page that pads the message box above the home indicator.
+Normal browser tabs and desktop are untouched.
+
+| Piece | Role |
+|---|---|
+| `ops/librechat-overrides/alaska-mobile.js` | The fix. Finds the message box by its shape (rounded top, square bottom), not by LibreChat's generated class names, and adds `env(safe-area-inset-bottom)` padding. Only runs in standalone (home-screen) mode |
+| `scripts/patch_librechat_index.sh` | Copies `index.html` out of the pinned LibreChat image, adds one `<script>` tag, and adds `viewport-fit=cover` to the viewport tag (without it iOS reports the safe area as 0). Its output, `ops/librechat-overrides/index.html`, is git-ignored and version-specific |
+| `docker-compose.override.yml` | Mounts both into the `api` container |
+| `scripts/setup.sh` | Runs the patch script on a fresh setup |
+
+- **After every LibreChat upgrade**, re-run `scripts/patch_librechat_index.sh`, then
+  `docker compose up -d --force-recreate api` (step 5 of [Upgrading LibreChat](#upgrading-librechat)).
+- **After editing `alaska-mobile.js`**, run `docker compose up -d --force-recreate api`:
+  a plain restart can keep serving the old copy, because the container's file
+  mount still points at the replaced file.
+- **Check it's being served:**
+  `curl -s --compressed http://127.0.0.1:3080/ | grep -c alaska-mobile` should print
+  `1`.
+- **To remove it** once upstream fixes the bug: delete everything tagged
+  `TODO: LibreChat#4891` (`grep -rn "TODO: LibreChat#4891" .`), then
+  `docker compose up -d api`.
+- **If a LibreChat redesign changes the message box's shape**, the script matches
+  nothing and does nothing: harmless, but the gap returns.
+
 ### Upgrading LibreChat
 
 LibreChat's config schema changes quickly, so upgrades are deliberate:
@@ -714,7 +747,13 @@ LibreChat's config schema changes quickly, so upgrades are deliberate:
    `packages/api/src/utils/tokenizer.ts`. Update the code and
    `tests/test_librechat_db.py` together. This is the one place the project
    depends on LibreChat's internals.
-5. Take a backup (`docker compose restart mongo-dump` writes a fresh dump), then deploy:
+5. <!-- TODO: LibreChat#4891 workaround. Drop this step once fixed upstream. -->
+   **Regenerate the iOS page patch** for the new image:
+   `scripts/patch_librechat_index.sh` (see
+   [iOS home-screen layout patch](#ios-home-screen-layout-patch-temporary)). First
+   check whether the new release fixes the composer's bottom safe area; if it does,
+   remove the patch instead.
+6. Take a backup (`docker compose restart mongo-dump` writes a fresh dump), then deploy:
    `docker compose pull && docker compose up -d`. Then run
    `docker compose run --rm digest refresh-memory` and check the Memories panel.
 

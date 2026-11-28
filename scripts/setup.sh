@@ -63,6 +63,21 @@ for dir in mongo space notes/daily notes/weekly backups/mongo \
 done
 echo "  ready"
 
+# TODO: LibreChat#4891 workaround. Remove this block once LibreChat pads its
+# composer for the iOS bottom safe area (see TODO.md → "Reporting it upstream").
+# docker-compose.override.yml mounts ops/librechat-overrides/index.html; if it
+# didn't exist, Docker would create a directory there and LibreChat wouldn't start.
+echo
+echo "==> LibreChat page patch (iOS home-screen composer)"
+if [[ -f ops/librechat-overrides/index.html ]]; then
+  echo "  ops/librechat-overrides/index.html exists; re-run scripts/patch_librechat_index.sh after LibreChat upgrades"
+elif docker info >/dev/null 2>&1; then
+  scripts/patch_librechat_index.sh | sed 's/^/  /'
+else
+  echo "  WARNING: Docker isn't running. Start Docker Desktop, then run"
+  echo "  scripts/patch_librechat_index.sh before docker compose up."
+fi
+
 cat <<EOF
 
 Next:
