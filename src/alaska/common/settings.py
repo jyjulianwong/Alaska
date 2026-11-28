@@ -62,7 +62,8 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     digest_model: str = "x-ai/grok-4.20"
     # Read-mostly Mongo user (mongo/init/01-create-users.js): `find` on the whole
-    # LibreChat database, `insert`/`update` on memoryentries only.
+    # LibreChat database, `insert`/`update` on memoryentries, `update` on
+    # conversations (chat-title dates).
     mongo_uri: str = ""
     mongo_db: str = "LibreChat"
     # The LibreChat account whose chats are digested and whose memory is refreshed.

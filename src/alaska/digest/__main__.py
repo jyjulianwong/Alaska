@@ -6,8 +6,10 @@
     alaska-digest refresh-memory [--date ...]   # only rewrite `yesterday` / `this_week`
     alaska-digest backfill --from D --to D      # dailies (and Sunday rollups) for a range
     alaska-digest now                           # refresh the `now` memory entry once
-    alaska-digest schedule                      # long-running: `now` every 10 min + nightly
-                                                # digest with catch-up (the `scheduler` service)
+    alaska-digest date-titles                   # prefix chat titles with their date, once
+    alaska-digest schedule                      # long-running: `now` every 10 min, chat-title
+                                                # dates every minute, nightly digest with
+                                                # catch-up (the `scheduler` service)
 
 `--date` defaults to yesterday in ALASKA_TIMEZONE. Every command is idempotent:
 re-running overwrites that day's/week's file. `run` and `now` ping Healthchecks (each
@@ -23,6 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import httpx
 from pymongo import MongoClient
+from pymongo.errors import OperationFailure
 
 from alaska.common import healthchecks
 from alaska.common.logging import configure_logging
@@ -54,6 +57,7 @@ def _parser() -> argparse.ArgumentParser:
     backfill.add_argument("--to", dest="end", type=parse_date, required=True)
 
     sub.add_parser("now", help="refresh the always-in-context `now` memory entry")
+    sub.add_parser("date-titles", help='prefix titled chats with their date ("2026-11-27: …")')
     sub.add_parser("schedule", help="run forever: `now` every 10 min, nightly digest + catch-up")
     return parser
 
@@ -87,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings.log_level)
     if args.command == "now":
         return _now(settings)
+    if args.command == "date-titles":
+        return _date_titles(settings)
     if args.command == "schedule":
         _schedule(settings)
         return 0
@@ -154,6 +160,40 @@ def _now(settings: Settings) -> int:
         return 1
 
 
+# Mongo's "not authorized" code: the role lacks `update` on conversations.
+_UNAUTHORIZED = 13
+_TITLES_GRANT_HINT = (
+    "the alaska_digest Mongo user can't update chat titles. Databases created before "
+    "2026-11-28 need a one-off grant: README → Operations → 'Chat titles start with "
+    "the date'"
+)
+
+
+def _date_titles(settings: Settings) -> int:
+    """Prefix titled chats with their date. Returns 0, EXIT_NOT_READY or 1."""
+    try:
+        with _mongo(settings) as mongo:
+            db = LibreChatDB(mongo[settings.mongo_db])
+            changed = db.prefix_titles_with_date(
+                db.owner_id(settings.owner_email), settings.timezone
+            )
+        if changed:
+            logger.info("dated chat titles", extra={"data": {"changed": changed}})
+        return 0
+    except OwnerNotFoundError as exc:
+        logger.warning(f"chat titles not dated: {exc}")
+        return EXIT_NOT_READY
+    except OperationFailure as exc:
+        if exc.code == _UNAUTHORIZED:
+            logger.warning(f"chat titles not dated: {_TITLES_GRANT_HINT}")
+            return EXIT_NOT_READY
+        logger.exception("dating chat titles failed")
+        return 1
+    except Exception:
+        logger.exception("dating chat titles failed")
+        return 1
+
+
 def _http_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(
         timeout=httpx.Timeout(10.0, connect=5.0), headers={"User-Agent": "alaska-now"}
@@ -182,6 +222,13 @@ def _schedule(settings: Settings) -> None:
             raise NotReadyError("owner not registered yet (logged above)")
         if rc != 0:
             raise RuntimeError("`now` refresh failed (logged above)")
+
+    def date_titles_job() -> None:
+        rc = _date_titles(settings)
+        if rc == EXIT_NOT_READY:
+            raise NotReadyError("see the warning above")
+        if rc != 0:
+            raise RuntimeError("dating chat titles failed (logged above)")
 
     def with_digester(job_name: str, work: Callable[[Digester], None]) -> None:
         healthchecks.ping(settings.hc_ping_url, "/start")
@@ -224,6 +271,7 @@ def _schedule(settings: Settings) -> None:
         refresh_now=refresh_now_job,
         digest_day=digest_day,
         refresh_memory=refresh_memory,
+        date_titles=date_titles_job,
         digest_after_hour=settings.digest_after_hour,
     ).run_forever()
 

@@ -2,6 +2,28 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-11-28: chat titles start with the date
+
+Chat titles now start with the day the chat began: "2026-11-27: Trains to Edale".
+LibreChat v0.8.9 can't do this itself. Its title prompt only gets `{convo}` (no
+date variable), and nothing rewrites a title after it's generated.
+
+- **Deviation from spec 7.4** (one isolated function writes Mongo): a second
+  write, `LibreChatDB.prefix_titles_with_date`, sets `title` on the owner's
+  `conversations` documents. It uses the same field LibreChat's own rename sets,
+  leaves `updatedAt` alone (so sidebar order doesn't change) and matches the
+  title it read, so a rename made at the same moment wins.
+- The scheduler runs it every minute (`titles_interval`). It skips "New Chat",
+  temporary chats and titles that already start with a date, and it covers
+  existing chats on its first run. There's also a one-off
+  `alaska-digest date-titles` command.
+- The `alaskaDigest` Mongo role gains `update` on `conversations`, but no insert
+  or remove. New databases get it from `mongo/init/01-create-users.js`;
+  existing ones need `mongo/migrations/2026-11-28-chat-title-dates.js`, run once
+  as root. Without the grant, the job logs one warning and retries every 5
+  minutes; nothing else is affected.
+- The nightly digest reads chat titles, so notes now show the dated titles too.
+
 ## 2026-11-28: no IAM user; backups use the owner's SSO session
 
 The owner uses only AWS SSO (local) and GitHub OIDC (CI): no IAM users or

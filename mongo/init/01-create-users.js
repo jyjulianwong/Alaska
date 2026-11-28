@@ -4,8 +4,9 @@
 //
 // Least privilege per client:
 //   librechat      readWrite on LibreChat              (the app)
-//   alaska_digest  find on LibreChat, insert/update on memoryentries only
-//                  (the nightly job: reads chats, writes `yesterday`/`this_week`)
+//   alaska_digest  find on LibreChat, insert/update on memoryentries, update on
+//                  conversations (the scheduler: reads chats, writes `yesterday`/
+//                  `this_week`/`now`, prefixes chat titles with their date)
 //   alaska_space   find on users, find/insert/update on memoryentries
 //                  (space-mcp: writes the `space` memory entry)
 //   alaska_backup  built-in `backup` role               (ops/backup.sh mongodump)
@@ -30,6 +31,12 @@ app.createRole({
       // LibreChat v0.8.9: model MemoryEntry -> collection `memoryentries`.
       resource: { db: "LibreChat", collection: "memoryentries" },
       actions: ["find", "insert", "update"],
+    },
+    {
+      // Chat-title dates (LibreChatDB.prefix_titles_with_date). Update only: no
+      // insert or remove. Existing databases: mongo/migrations/.
+      resource: { db: "LibreChat", collection: "conversations" },
+      actions: ["update"],
     },
   ],
   roles: [],

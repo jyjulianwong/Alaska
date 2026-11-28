@@ -197,7 +197,7 @@ flowchart LR
 | Rule | Why |
 |---|---|
 | Only `librechat/db.py` knows LibreChat's Mongo schema | It's the one thing that breaks on a LibreChat upgrade. Its docstring lists every field relied on, and `tests/test_librechat_db.py` pins them. |
-| Only `LibreChatDB.set_memory` writes to Mongo | Spec 7.4: one isolated, clearly commented function, shared by the digest (`yesterday`, `this_week`, `now`) and space-mcp (`space`). The Mongo roles enforce it: insert/update on `memoryentries`, read-only elsewhere. |
+| Only two `LibreChatDB` methods write to Mongo | Spec 7.4: `set_memory`, one isolated, clearly commented function shared by the digest (`yesterday`, `this_week`, `now`) and space-mcp (`space`); and `prefix_titles_with_date`, which the scheduler uses to start chat titles with their date (LibreChat can't do that itself). The Mongo roles enforce it: insert/update on `memoryentries`, update (no insert or delete) on `conversations` for the digest user only, read-only elsewhere. |
 | Each job-owned memory key has exactly one writer | `yesterday`/`this_week` the nightly digest, `now` the 10-minute refresher, `space` space-mcp. The memory agent is told never to touch them. |
 | The space is a schemaless tree; changes are `"path = value"` strings | "Any space, any attributes". A flat `list[str]` tool schema works with every provider; nested-object or union schemas don't, reliably. |
 | The persona's YAML is parsed with YAML 1.2 booleans | So `radio: off` stays the word "off" rather than becoming `false`. |

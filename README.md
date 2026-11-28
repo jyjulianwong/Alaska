@@ -628,6 +628,7 @@ All commands run in the repo folder.
 | Rebuild a weekly note | `docker compose run --rm digest weekly --week 2026-W48` (or `last`) |
 | Refresh memory only | `docker compose run --rm digest refresh-memory` |
 | Refresh the `now` entry | `docker compose run --rm digest now` |
+| Date chat titles now | `docker compose run --rm digest date-titles` (the scheduler does it every minute) |
 | Backfill old chats | `docker compose run --rm digest backfill --from D --to D` |
 | See or reset the space | `cat ~/Alaska/Data/space/state.json` · `tail ~/Alaska/Data/space/history.jsonl` · delete `state.json` and `docker compose restart space-mcp` to reset |
 | Mongo dumps | `ls ~/Alaska/Data/backups/mongo` (daily, newest 14 kept) |
@@ -635,6 +636,30 @@ All commands run in the repo folder.
 | After editing `.env` / `librechat.yaml` | `docker compose restart api` |
 
 Every digest command is idempotent. A re-run overwrites that day's or week's file.
+
+### Chat titles start with the date
+
+LibreChat names each chat with a short generated title. Every minute, the
+`scheduler` prefixes it with the day the chat started, in your time zone:
+"2026-11-27: Trains to Edale". So after a chat is named, its date appears within
+about a minute (refresh the sidebar if it doesn't).
+
+- Chats still called "New Chat" wait until the title model names them.
+  Temporary chats are skipped.
+- A title that already starts with a date is left alone. To keep a different
+  name, rename the chat to start with a date (`2026-12-25 Christmas`); otherwise
+  your new name gets a prefix too.
+- Existing chats are prefixed as well, the first time it runs.
+- The chat's position in the sidebar doesn't change.
+- **Databases created before 2026-11-28** need a one-off permission grant. Without
+  it, `docker compose logs scheduler` warns "can't update chat titles":
+  ```bash
+  docker compose exec -T mongodb sh -c 'mongosh --quiet -u root \
+    -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin LibreChat' \
+    < mongo/migrations/2026-11-28-chat-title-dates.js
+  ```
+- To turn it off, remove `date_titles=date_titles_job` from
+  `src/alaska/digest/__main__.py` and run `docker compose up -d --build scheduler`.
 
 ### Restarting after the Mac shuts down
 

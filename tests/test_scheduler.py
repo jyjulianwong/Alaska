@@ -180,3 +180,58 @@ def test_not_ready_is_a_quiet_warning_with_a_short_retry(
     clock.advance(minutes=1)  # 5 min, not the 30-min failure back-off
     s.tick()
     assert jobs.days == [date(2026, 11, 26)]
+
+
+class TitleJob:
+    def __init__(self) -> None:
+        self.calls = 0
+        self.error: Exception | None = None
+
+    def __call__(self) -> None:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+
+
+def test_titles_dated_every_minute_and_back_off_on_failure(tmp_path: Path) -> None:
+    from alaska.digest.scheduler import NotReadyError
+
+    clock, jobs, titles = Clock(datetime(2026, 11, 27, 1, 0, tzinfo=UTC)), Jobs(), TitleJob()
+    s = Scheduler(
+        tmp_path / "notes" / ".schedule-state.json",
+        tz_name="Europe/London",
+        clock=clock,
+        refresh_now=jobs.refresh_now,
+        digest_day=jobs.digest_day,
+        refresh_memory=jobs.refresh_memory,
+        date_titles=titles,
+    )
+    s.tick()
+    clock.advance(seconds=30)
+    s.tick()
+    assert titles.calls == 1
+    clock.advance(seconds=30)
+    s.tick()
+    assert titles.calls == 2
+
+    titles.error = NotReadyError("no grant yet")
+    clock.advance(minutes=1)
+    s.tick()
+    assert titles.calls == 3
+    clock.advance(minutes=4)
+    s.tick()
+    assert titles.calls == 3  # not ready: retried after 5 min
+    clock.advance(minutes=1)
+    s.tick()
+    assert titles.calls == 4
+
+    titles.error = RuntimeError("mongo down")
+    clock.advance(minutes=5)
+    s.tick()
+    assert titles.calls == 5
+    clock.advance(minutes=29)
+    s.tick()
+    assert titles.calls == 5  # failure: retried after 30 min
+    clock.advance(minutes=1)
+    s.tick()
+    assert titles.calls == 6

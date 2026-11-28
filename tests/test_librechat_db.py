@@ -118,3 +118,54 @@ def test_message_text_shapes() -> None:
 
 def test_count_tokens_is_o200k() -> None:
     assert count_tokens("hello world") == 2
+
+
+# --- chat-title dates (the second write) -------------------------------------
+
+
+def _convo(convo_id: str, title: str | None, created: datetime, **fields: Any) -> dict[str, Any]:
+    return {
+        "conversationId": convo_id,
+        "user": str(OWNER),
+        "title": title,
+        "createdAt": created,
+        "updatedAt": created,
+        **fields,
+    }
+
+
+def test_prefix_titles_with_date() -> None:
+    database: Any = mongomock.MongoClient()["LibreChat"]
+    other = ObjectId()
+    database["conversations"].insert_many(
+        [
+            _convo("named", "Trains to Edale", datetime(2026, 11, 26, 9, 0)),
+            # 23:30 UTC on 1 July is 00:30 BST on 2 July: the local date wins.
+            _convo("summer", "Late swim", datetime(2026, 7, 1, 23, 30)),
+            _convo("untitled", "New Chat", datetime(2026, 11, 26, 9, 0)),
+            _convo("dated", "2026-11-20: Already", datetime(2026, 11, 26, 9, 0)),
+            _convo("own-date", "2026-12-25 Christmas plans", datetime(2026, 11, 26, 9, 0)),
+            _convo("temp", "Secret", datetime(2026, 11, 26, 9, 0), isTemporary=True),
+            _convo("no-title", None, datetime(2026, 11, 26, 9, 0)),
+            {**_convo("someone-else", "Theirs", datetime(2026, 11, 26, 9, 0)), "user": str(other)},
+        ]
+    )
+    db = LibreChatDB(database)
+
+    assert db.prefix_titles_with_date(OWNER, "Europe/London") == 2
+    titles = {d["conversationId"]: d["title"] for d in database["conversations"].find()}
+    assert titles == {
+        "named": "2026-11-26: Trains to Edale",
+        "summer": "2026-07-02: Late swim",
+        "untitled": "New Chat",
+        "dated": "2026-11-20: Already",
+        "own-date": "2026-12-25 Christmas plans",
+        "temp": "Secret",
+        "no-title": None,
+        "someone-else": "Theirs",
+    }
+    # updatedAt untouched, so the sidebar order doesn't change.
+    named = database["conversations"].find_one({"conversationId": "named"})
+    assert named["updatedAt"] == datetime(2026, 11, 26, 9, 0)
+    # Idempotent.
+    assert db.prefix_titles_with_date(OWNER, "Europe/London") == 0

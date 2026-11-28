@@ -4,7 +4,8 @@ Verified against LibreChat v0.8.9 (packages/data-schemas/src/schema/):
 
 - `users`          — `_id` (ObjectId), `email`
 - `conversations`  — `conversationId` (str), `user` (str: the user's ObjectId hex),
-                     `title`, `isTemporary`, `createdAt`/`updatedAt` (timestamps)
+                     `title` (default "New Chat" until the title model names it),
+                     `isTemporary`, `createdAt`/`updatedAt` (timestamps)
 - `messages`       — `messageId`, `conversationId`, `user` (str), `sender`,
                      `isCreatedByUser` (bool), `text` (str), `content` (list of parts:
                      {"type": "text", "text": ...}, {"type": "tool_call", ...},
@@ -18,9 +19,11 @@ and re-run tests/test_librechat_db.py** — see README "Upgrading LibreChat".
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import tiktoken
 from bson import ObjectId
@@ -30,6 +33,12 @@ logger = logging.getLogger(__name__)
 
 # Per-message cap: a pasted log or a long tool dump shouldn't crowd out the day.
 _MAX_MESSAGE_CHARS = 4000
+
+# LibreChat's placeholder title until the title model has named the chat
+# (convo.ts default and SAFE_CONVERSATION_TITLE, v0.8.9).
+UNTITLED = "New Chat"
+# A title that already starts with a date (ours, or one the owner typed) is left alone.
+_DATED_TITLE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
 @dataclass
@@ -149,7 +158,8 @@ class LibreChatDB:
     # (packages/api/src/utils/tokenizer.ts). The Mongo user this job runs as can
     # only insert/update this one collection (mongo/init/01-create-users.js).
     #
-    # If an upgrade changes the schema, fix it HERE — nothing else writes Mongo.
+    # If an upgrade changes the schema, fix it HERE. The only other write is
+    # `prefix_titles_with_date` below.
     # ---------------------------------------------------------------------------
     def set_memory(self, owner: ObjectId, key: str, value: str) -> int:
         token_count = count_tokens(value)
@@ -165,6 +175,49 @@ class LibreChatDB:
             upsert=True,
         )
         return token_count
+
+    # ---------------------------------------------------------------------------
+    # TITLE WRITE — the second (and last) place this project writes LibreChat's DB.
+    #
+    # The owner wants chat titles to start with the chat's date, "2026-11-27: …".
+    # LibreChat v0.8.9 can't do it: the title prompt only gets `{convo}` (no date
+    # variable), and nothing rewrites a title after it's generated. So the scheduler
+    # renames titled chats here, using the same update LibreChat's own rename does
+    # (`title` on the `conversations` document). `updatedAt` is left alone so the
+    # chat doesn't jump to the top of the sidebar. The Mongo user can update
+    # `conversations` but not insert or delete (mongo/init/01-create-users.js).
+    # ---------------------------------------------------------------------------
+    def prefix_titles_with_date(self, owner: ObjectId, tz_name: str) -> int:
+        """Prefix every titled, undated chat of the owner's with its creation date.
+
+        Skips temporary chats and chats still called "New Chat" (the title model
+        hasn't named them yet). Each update matches the title it read, so a rename
+        that lands in between wins and is picked up on the next run. Returns how
+        many titles changed.
+        """
+        tz = ZoneInfo(tz_name)
+        changed = 0
+        cursor = self._db["conversations"].find(
+            {
+                "user": str(owner),
+                "isTemporary": {"$ne": True},
+                "title": {"$nin": [None, "", UNTITLED], "$not": _DATED_TITLE},
+            },
+            {"_id": 1, "title": 1, "createdAt": 1},
+        )
+        for doc in cursor:
+            created = doc.get("createdAt")
+            if not isinstance(created, datetime):
+                continue
+            # PyMongo returns naive UTC.
+            day = created.replace(tzinfo=UTC).astimezone(tz).date()
+            title = str(doc["title"])
+            result = self._db["conversations"].update_one(
+                {"_id": doc["_id"], "title": title},
+                {"$set": {"title": f"{day.isoformat()}: {title}"}},
+            )
+            changed += result.modified_count
+        return changed
 
 
 _ENCODING: tiktoken.Encoding | None = None

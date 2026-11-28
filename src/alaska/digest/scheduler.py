@@ -10,6 +10,8 @@ is, and it *catches up*:
   `max_catchup_days` back), once local time is past `digest_after_hour`, then
   refreshes `yesterday` / `this_week`. Progress is saved per day, so a crash or a
   sleep mid-way resumes where it stopped.
+- Chat titles get their date prefix every `titles_interval` (1 min), if a
+  `date_titles` job is given.
 - A failure is retried after `retry_after`, not every tick, so a bad API key
   doesn't hammer OpenRouter.
 
@@ -42,11 +44,13 @@ class Scheduler:
         refresh_now: Callable[[], None],
         digest_day: Callable[[date], None],
         refresh_memory: Callable[[date], None],
+        date_titles: Callable[[], None] | None = None,
         digest_after_hour: int = 3,
         now_interval: timedelta = timedelta(minutes=10),
         retry_after: timedelta = timedelta(minutes=30),
         not_ready_retry_after: timedelta = timedelta(minutes=5),
         max_catchup_days: int = 7,
+        titles_interval: timedelta = timedelta(minutes=1),
     ) -> None:
         self._state_path = state_path
         self._tz = ZoneInfo(tz_name)
@@ -59,7 +63,10 @@ class Scheduler:
         self._retry_after = retry_after
         self._not_ready_retry_after = not_ready_retry_after
         self._max_catchup = max_catchup_days
+        self._date_titles = date_titles
+        self._titles_interval = titles_interval
         self._next_now: datetime | None = None  # None → due immediately
+        self._next_titles: datetime | None = None
         self._digest_retry_at: datetime | None = None
 
     # ------------------------------------------------------------------ loop
@@ -75,6 +82,7 @@ class Scheduler:
     def tick(self) -> None:
         now = self._clock().astimezone(self._tz)
         self._maybe_refresh_now(now)
+        self._maybe_date_titles(now)
         self._maybe_digest(now)
 
     # ------------------------------------------------------------------- now
@@ -91,6 +99,23 @@ class Scheduler:
         # Success or failure, try again next interval (`now` is cheap and has no
         # retry storm risk: one geocode + one forecast).
         self._next_now = now + self._now_interval
+
+    # ---------------------------------------------------------------- titles
+
+    def _maybe_date_titles(self, now: datetime) -> None:
+        if self._date_titles is None:
+            return
+        if self._next_titles is not None and now < self._next_titles:
+            return
+        try:
+            self._date_titles()
+            self._next_titles = now + self._titles_interval
+        except NotReadyError as exc:
+            logger.warning(f"chat titles not dated yet: {exc}")
+            self._next_titles = now + self._not_ready_retry_after
+        except Exception:
+            logger.exception("dating chat titles failed; will retry")
+            self._next_titles = now + self._retry_after
 
     # ---------------------------------------------------------------- digest
 
