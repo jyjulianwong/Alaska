@@ -8,10 +8,13 @@ What has to come back:
 
 | What | Where it lives | Backed up by |
 |---|---|---|
-| Data: Mongo, notes, space, uploads | `~/Alaska/Data` (`ALASKA_DATA_ROOT_DIR`) | Time Machine; optional restic |
-| Consistent Mongo copies | `~/Alaska/Data/backups/mongo/*.archive.gz` (daily, 14 kept) | Time Machine; optional restic |
-| Your persona (git-ignored) | `persona/persona.md` in the repo folder | Time Machine; optional restic |
-| Secrets | `.env`, `.env.backup` in the repo folder | Time Machine; optional restic |
+| Mongo (chats, memories, agents, accounts) | `~/Alaska/Data/mongo` (live files) | daily dumps in `~/Alaska/Data/backups/mongo` (on the Mac, 14 kept); a fresh dump in each restic snapshot |
+| Notes, space, LibreChat uploads, images, skills | `~/Alaska/Data` (`ALASKA_DATA_ROOT_DIR`) | restic only |
+| Your persona (git-ignored) | `persona/persona.md` in the repo folder | restic only |
+| Secrets | `.env`, `.env.backup` in the repo folder | restic only |
+
+Without restic set up, only the database has a backup, and only on the Mac
+itself. Losing the Mac then loses everything.
 
 Keep `CREDS_KEY` / `CREDS_IV` with the data they encrypt: restore the `.env`
 that belongs to the backup, not a freshly generated one.
@@ -37,35 +40,21 @@ docker compose up -d
 already recreated, with the passwords from `.env`, by
 `mongo/init/01-create-users.js`.
 
-## B. New Mac, or the data folder is gone (Time Machine)
-
-1. Set up the Mac: install Docker Desktop, uv and Tailscale, then clone the repo
-   (README → "Setup on your Mac", part 1, step 1 only; skip `setup.sh` for now).
-2. From Time Machine, restore `~/Alaska/Data`, plus `persona/persona.md`, `.env` and
-   `.env.backup` into the repo folder.
-3. If the new Mac's user ids differ, update `UID` / `GID` in `.env` (`id -u`,
-   `id -g`). If the data folder's path changed, update `ALASKA_DATA_ROOT_DIR`.
-4. Run `scripts/setup.sh`. With everything restored, it only creates any missing
-   folders.
-5. Run `docker compose up -d --build`. If Mongo won't start, or you don't trust
-   the live files Time Machine copied, use **A** to restore from the newest dump.
-6. Re-run `tailscale serve --bg 3080` on the new Mac. Its Tailscale name may
-   differ: update `DOMAIN_CLIENT` / `DOMAIN_SERVER` and re-add the phone's home
-   screen icon.
-
-## C. From the optional off-site backup (restic → S3)
+## B. New Mac, or the data folder is gone (restic → S3)
 
 You need `RESTIC_PASSWORD` from your password manager (the copy inside the backup
-doesn't help), and the restic IAM user's keys. If those are lost too, read them
-back with `terraform -chdir=terraform output -raw restic_access_key_id` /
-`restic_secret_access_key`, using your own AWS admin credentials.
+doesn't help) and an AWS CLI session for the account (`aws sso login`). First set
+up the Mac: install Docker Desktop, uv, the AWS CLI and Tailscale, then clone the
+repo (README → "Setup on your Mac", part 1, step 1 only; skip `setup.sh` for now).
 
 ```bash
-cp .env.backup.example .env.backup && chmod 600 .env.backup   # fill the restic + AWS values
+cp .env.example .env && cp .env.backup.example .env.backup && chmod 600 .env .env.backup
+# In .env.backup set RESTIC_PASSWORD. backup.sh reads ALASKA_DATA_ROOT_DIR from .env,
+# so set it there too (it's overwritten by the restored .env below).
+aws sso login
 ops/backup.sh snapshots
 RESTORE_DIR=$(mktemp -d)
-docker run --rm --env-file .env.backup -v "$RESTORE_DIR:/restore" \
-  restic/restic:0.18.1 restore latest --host alaska --target /restore
+ops/backup.sh restore "$RESTORE_DIR"
 SNAPSHOT_DIR="$RESTORE_DIR/backup"
 install -m 600 "$SNAPSHOT_DIR/config/.env" .env
 install -m 600 "$SNAPSHOT_DIR/config/.env.backup" .env.backup
@@ -80,6 +69,10 @@ Then set `ALASKA_DATA_ROOT_DIR`, `UID` and `GID` in `.env` for this Mac, run
 `scripts/setup.sh`, and restore Mongo as in **A**, using
 `$SNAPSHOT_DIR/mongo/mongo.archive.gz` as the archive. Finally, `rm -rf "$RESTORE_DIR"`: it holds
 plaintext secrets.
+
+Last, re-run `tailscale serve --bg 3080` on the new Mac. Its Tailscale name may
+differ: update `DOMAIN_CLIENT` / `DOMAIN_SERVER` and re-add the phone's home
+screen icon.
 
 ## Check
 
@@ -104,6 +97,6 @@ docker compose exec mongodb mongosh -u root -p "<old root password>" --authentic
 
 Record each end-to-end restore test here (spec 12: test once, end to end).
 
-| Date | From | Path (A/B/C) | Result | Notes |
+| Date | From | Path (A/B) | Result | Notes |
 |---|---|---|---|---|
 | _not yet run_ | | | | |

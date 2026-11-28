@@ -47,4 +47,4 @@ fill "$BACKUP_ENV_PATH" RESTIC_PASSWORD 32
 echo
 echo "Done. Store RESTIC_PASSWORD in your password manager now — restores need it."
 echo "Still to fill by hand: OPENROUTER_KEY, ALASKA_OPENROUTER_API_KEY, ALASKA_OWNER_EMAIL,"
-echo "DOMAIN_CLIENT/DOMAIN_SERVER, healthcheck URLs, and the AWS keys in .env.backup."
+echo "DOMAIN_CLIENT/DOMAIN_SERVER and the healthcheck URLs."

@@ -45,7 +45,7 @@ flowchart TB
         end
 
         DATA[("~/Alaska/Data<br/>mongo · notes · space<br/>librechat · backups/mongo")]
-        TM["Time Machine<br/>(optional: restic → S3)"]
+        TM["ops/backup.sh<br/>(optional: restic → S3)"]
     end
 
     subgraph cloud["Outbound only"]
@@ -85,7 +85,7 @@ Your MacBook (awake and logged in)
  │   ├─ scheduler    custom     — `now` every 10 min; nightly digest, catches up after sleep
  │   └─ mongo-dump   mongo      — daily dump into the data folder, keeps 14
  ├─ ~/Alaska/Data/{mongo,notes,space,librechat,backups/mongo}   data, outside git and iCloud
- ├─ backups: Time Machine covers ~/Alaska/Data (incl. the dumps); restic → S3 optional
+ ├─ backups: daily Mongo dumps on the Mac; restic → S3 off-site (optional, ops/backup.sh)
  └─ outbound only → OpenRouter, Keenable (search), Open-Meteo (weather)
 ```
 
@@ -153,7 +153,7 @@ sequenceDiagram
 ├── docker-compose.override.yml   # every ALASKA change: pins, ports, auth, networks, our services
 ├── librechat.yaml                # endpoints, agent spec, memory, summarisation, MCP, web search
 ├── .env.example                  # → .env (mode 600, never committed)
-├── .env.backup.example           # → .env.backup (restic + AWS keys, kept out of LibreChat's env)
+├── .env.backup.example           # → .env.backup (restic password, kept out of LibreChat's env)
 ├── persona/
 │   ├── persona-template.md       # committed, public-safe template of the agent's instructions
 │   └── persona.md                # YOUR copy: git-ignored, private, read by the services
@@ -173,7 +173,7 @@ sequenceDiagram
 ├── ops/                          # restore.md, backup.sh (optional off-site), healthchecks.md,
 │                                 #   tailscale-acl.hujson (optional), librechat-overrides/
 │                                 #   (temporary iOS layout patch; TODO: LibreChat#4891)
-├── terraform/                    # S3 backup bucket + restic IAM user
+├── terraform/                    # S3 backup bucket
 │   └── bootstrap/                #   state bucket, lock table, CI OIDC role (scripts/bootstrap.sh)
 ├── scripts/                      # setup.sh (one-time local setup), generate_secrets.sh,
 │                                 #   bootstrap.sh (optional, AWS)
@@ -185,18 +185,24 @@ sequenceDiagram
 
 ## Models
 
-Chosen from OpenRouter's live model list on 2026-11-27. Change them in
-`librechat.yaml` (chat, memory, summary) and `ALASKA_DIGEST_MODEL` (digest).
+Every role uses one model, `x-ai/grok-4.20`. Prices are from OpenRouter's live
+model list on 2026-11-28. Change them in `librechat.yaml` (chat, titles, memory,
+summary) and `ALASKA_DIGEST_MODEL` (digest).
 
 | Role | Model | $/M tokens in · out | Why |
 |---|---|---|---|
-| **CHAT_MODEL** | `x-ai/grok-4.20` | 0.83 · 4.13 | Strong, fast and multimodal: text, image, file, audio **and video** input, tool calling, 1M context. A Gemini model, as the spec prefers for phase-2 video. Gemini also caches repeated prompt prefixes implicitly, which suits the stable persona-plus-memory prefix. |
-| **MEMORY_MODEL** | `x-ai/grok-4.20` | 0.10 · 0.50 | Cheap, fast, and reliable at tool calls. The memory agent works entirely by calling `set_memory` / `delete_memory`. Also used for chat titles and summarisation. |
-| **DIGEST_MODEL** | `x-ai/grok-4.20` | 0.10 · 0.50 | Cheap, with a 1M context, and good at "summarise only what's there". The same model as memory, so your private transcripts go to as few providers as possible. (`deepseek/deepseek-v4.1-flash` is marginally cheaper but would add another provider.) |
+| **CHAT_MODEL** | `x-ai/grok-4.20` | 1.25 · 2.50 | Multimodal (text, image and file input), tool calling, optional reasoning, 2M context. Cached input is billed at 0.20/M, which suits the stable persona-plus-memory prefix sent with every message. No video input: see [6. Later (optional): video](#6-later-optional-video). |
+| **MEMORY_MODEL** | `x-ai/grok-4.20` | 1.25 · 2.50 | Reliable at tool calls, which is all the memory agent does (`set_memory` / `delete_memory`). Also writes chat titles and summaries. |
+| **DIGEST_MODEL** | `x-ai/grok-4.20` | 1.25 · 2.50 | The 2M context fits a full week of transcripts in one call, and it's good at "summarise only what's there". |
 
-**Rough cost:** the digest is well under $0.10/month. Chat depends on usage: on the
-order of $5–15/month for daily phone use with summarisation keeping contexts
-small. **Set a monthly limit on both OpenRouter keys** (spec 13). The digest logs
+One model for every role keeps your private transcripts with a single provider
+(xAI, via OpenRouter). The trade-off is cost: the memory, title, summary and digest
+work used to run on models about ten times cheaper. To cut cost, move those roles
+back to a cheaper model; the chat model is the one that matters for quality.
+
+**Rough cost:** the digest is about $1/month or less. Chat depends on usage: on the
+order of $10–25/month for daily phone use, since the memory agent also runs on
+most messages and summarisation keeps contexts small. **Set a monthly limit on both OpenRouter keys** (spec 13). The digest logs
 month-to-date spend on every run.
 
 ---
@@ -354,14 +360,16 @@ From a device that's not on your tailnet, the URL doesn't load.
   Prevent automatic sleeping on power adapter when the display is off*, or run
   `caffeinate -s` in a terminal while you want it up. Closing the lid still sleeps
   the Mac unless an external display is attached.
-- **Backups.** Turn on **Time Machine** if it isn't already. It covers
-  `~/Alaska/Data`, including the daily Mongo dumps in `backups/mongo`, plus the repo
-  folder with your `persona.md` and `.env`. Store `RESTIC_PASSWORD` from `.env.backup`
-  in your password manager anyway, in case you add off-site backups later.
-- Optional off-site backups to S3 (restic): run `scripts/bootstrap.sh` (needs AWS
-  admin credentials), push to `main`, fill `.env.backup` from
-  `terraform -chdir=terraform output`, then `ops/backup.sh init && ops/backup.sh run`.
-  Run `ops/backup.sh run` whenever you like.
+- **Backups.** The `mongo-dump` service keeps daily database dumps in
+  `~/Alaska/Data/backups/mongo`, but only on the Mac: they don't survive losing it.
+  For a copy off the Mac, set up restic to S3. It's optional, but it's the only
+  off-machine backup. With an AWS CLI session (`aws sso login`), run
+  `scripts/bootstrap.sh`, push to `main` (CI creates the bucket), then
+  `ops/backup.sh init && ops/backup.sh run`. There are no AWS keys to copy:
+  `ops/backup.sh` uses your SSO session's short-lived credentials, so run
+  `aws sso login` first whenever it says the session has expired. Store `RESTIC_PASSWORD` from
+  `.env.backup` in your password manager: without it the backup can't be read.
+  Nothing runs `ops/backup.sh run` automatically, so run it regularly (weekly, say).
 - Optional alerts: [`ops/healthchecks.md`](ops/healthchecks.md). On a laptop,
   only the digest check is useful.
 
@@ -372,10 +380,10 @@ doesn't come back, see
 
 ### 6. Later (optional): video
 
-Not built yet. The chat model, `gemini-3.8-flash`, accepts video input on
-OpenRouter, so the spike starts with spec 5.6 option 1: check whether LibreChat
-v0.8.9 forwards an uploaded video to a custom endpoint as a video content part.
-If it doesn't, build option 2, a `media-mcp` that uses ffmpeg to extract one frame
+Not built yet. The chat model, `x-ai/grok-4.20`, has no video input on
+OpenRouter, so spec 5.6 option 1 (send the video to the chat model) needs a
+video-capable chat model first, such as a Gemini model, the spec's preference.
+With Grok, go straight to option 2: a `media-mcp` that uses ffmpeg to extract one frame
 every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome in
 `CHANGELOG.md`.
 
@@ -399,10 +407,10 @@ every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome
   delete it in the **Memories** panel, or correct the daily note it came from.
   Don't argue it out in chat. See
   [Editing your agent's memory](#editing-your-agents-memory).
-- **Change ALASKA's space by just saying so.** "Your flat's flooded", "you're on a
-  train to Edinburgh now", "there's a cat on your desk". It records the change
-  and lives with it from then on, in every chat. Ask "what's changed in your
-  flat?" for the history, or "reset your space" to go back to the persona's
+- **Change ALASKA's space by just saying so.** "Your flat's flooded", "You're on a
+  train to Edinburgh now", "There's a cat on your desk". It records the change
+  and lives with it from then on, in every chat. Ask "What's changed in your
+  flat?" for the history, or "Reset your space" to go back to the persona's
   default. Don't edit the `space` entry in the Memories panel; space-mcp
   overwrites it on the next change. To change the *default* home, edit the
   YAML under "# Your space" in `persona/persona.md` (this resets the live space to
@@ -553,9 +561,9 @@ rebuild the note from them.
 2. Delete the daily note, edit or delete that week's weekly note, and remove the
    day's block from `inbox.md`.
 3. Run `docker compose run --rm digest refresh-memory`.
-4. Remember the backups. Time Machine, the daily Mongo dumps in
-   `~/Alaska/Data/backups/mongo` (14 kept, so gone after two weeks), and any
-   off-site restic snapshots still hold the old copies until they age out.
+4. Remember the backups. The daily Mongo dumps in `~/Alaska/Data/backups/mongo`
+   (14 kept, so gone after two weeks) and any off-site restic snapshots (about 90
+   days) still hold the old copies until they age out.
 
 ### The inbox
 
@@ -777,9 +785,9 @@ Nothing is deployed by CI: ALASKA runs on your Mac, which pulls `main` itself
 |---|---|---|
 | 1 | Name and personality | ALASKA. The first draft is `persona/persona-template.md`. Copy it to your private, git-ignored `persona/persona.md` and make it yours. |
 | 2 | Models | See [Models](#models). |
-| 3 | Video in v1? | No. Phase 2, plan above. |
+| 3 | Video in v1? | No. Planned for later; see [6. Later (optional): video](#6-later-optional-video). |
 | 4 | Memory write API? | LibreChat's REST API needs a logged-in JWT session, so a headless job would have to store your password and replay the login. So the job writes `memoryentries` directly, matching the v0.8.9 schema exactly, in one isolated function (`librechat/db.py:set_memory`, now also used for `now` and `space`) with a Mongo role limited to that collection. |
 | 5 | Summarisation settings? | Supported in v0.8.9 via the top-level `summarization` block (`trigger`, `retainRecent`, custom prompts). The old per-endpoint `summarize` key has been removed. No fallback needed. |
-| 6 | Backup tool | Time Machine over `~/Alaska/Data` plus daily Mongo dumps; restic to S3 (pinned Docker image) as the optional off-site layer. |
+| 6 | Backup tool | Daily Mongo dumps on the Mac (the `mongo-dump` service), plus restic to S3 (pinned Docker image) as the optional off-site layer. |
 
 See [`CHANGELOG.md`](CHANGELOG.md) for every deviation from the spec.

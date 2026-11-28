@@ -26,4 +26,4 @@ account:
 
 Both end in `.tfstate`, so `.gitignore` keeps them out of git. Delete the
 `migrated-` files whenever you like; treat a `stale-` file as a credential
-(Terraform keeps some secrets, such as IAM access keys, in state in plain text).
+(Terraform state can hold secrets in plain text).

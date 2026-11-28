@@ -235,8 +235,8 @@ services:
     <<: *digest
     profiles: [jobs]
 
-  # Daily compressed Mongo dumps into the data folder, so Time Machine (or any
-  # file backup) captures a consistent copy of the database rather than live
+  # Daily compressed Mongo dumps into the data folder: a consistent local copy
+  # of the database to restore from (ops/restore.md, A), rather than live
   # WiredTiger files. Dumps on start, then every 24 hours of awake time; keeps 14.
   mongo-dump:
     image: docker.io/library/mongo:8.0.20

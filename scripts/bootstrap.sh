@@ -25,8 +25,8 @@ OWNS_OIDC_PROVIDER=false
 # prompted for any the repo doesn't have yet; export one to overwrite it.
 EXTRA_SECRETS=()
 NEXT_STEPS="Next: push to main (or re-run the Deploy Terraform workflow) to create the
-backup bucket and restic IAM user, then copy the outputs into .env.backup on the
-host (README, Phase 5)."
+backup bucket, then run ops/backup.sh init with your AWS CLI session (e.g. aws sso
+login). No keys to copy (README "Setup on your Mac", part 5)."
 
 REGION="eu-west-2" # must match terraform/backend.tf and the workflows' AWS_REGION
 OIDC_PROVIDER_HOST="token.actions.githubusercontent.com"

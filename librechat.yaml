@@ -12,7 +12,7 @@ cache: true
 
 interface:
   customWelcome: "Oh. It's you. What do you want?"
-  # Kept on so the owner can open the Agent Builder (Phase 1 setup) and edit
+  # Kept on so the owner can open the Agent Builder (setup part 3) and edit
   # memories; the ALASKA model spec below is still what every new chat opens with.
   agents: true
   modelSelect: true

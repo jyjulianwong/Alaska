@@ -93,8 +93,8 @@ resource "aws_dynamodb_table" "tf_lock" {
 # ---------------------------------------------------------------------------
 # IAM — GitHub Actions role (OIDC)
 # ---------------------------------------------------------------------------
-# Used for Terraform plan/apply of the main stack (backup bucket + restic IAM
-# user) in .github/workflows/deploy-terraform.yml.
+# Used for Terraform plan/apply of the main stack (the backup bucket) in
+# .github/workflows/deploy-terraform.yml.
 #
 # Lives here, not in the main stack, so CI can never rewrite its own trust
 # policy or permissions — only a local bootstrap apply can. That's also why
@@ -166,9 +166,9 @@ data "aws_iam_policy_document" "github_actions" {
     resources = ["arn:aws:dynamodb:${var.aws_region}:*:table/${local.scoped_prefix}-terraform-lock"]
   }
 
-  # The main stack is one bucket and one IAM user, so the CI role is scoped to
-  # exactly those names — narrower than the service-wide wildcards other repos in
-  # this account need for Lambda/ECR stacks.
+  # The main stack is one bucket, so the CI role is scoped to exactly that bucket:
+  # narrower than the service-wide wildcards other repos in this account need for
+  # Lambda/ECR stacks. No IAM permissions: the stack creates no IAM resources.
   statement {
     sid     = "BackupBucket"
     effect  = "Allow"
@@ -177,31 +177,6 @@ data "aws_iam_policy_document" "github_actions" {
       "arn:aws:s3:::${local.global_prefix}-backups",
       "arn:aws:s3:::${local.global_prefix}-backups/*",
     ]
-  }
-
-  # IAM is a global service: no aws:RequestedRegion condition.
-  statement {
-    sid    = "ResticUser"
-    effect = "Allow"
-    actions = [
-      "iam:GetUser",
-      "iam:CreateUser",
-      "iam:DeleteUser",
-      "iam:TagUser",
-      "iam:UntagUser",
-      "iam:ListUserTags",
-      "iam:GetUserPolicy",
-      "iam:PutUserPolicy",
-      "iam:DeleteUserPolicy",
-      "iam:ListUserPolicies",
-      "iam:ListAttachedUserPolicies",
-      "iam:ListGroupsForUser",
-      "iam:CreateAccessKey",
-      "iam:DeleteAccessKey",
-      "iam:ListAccessKeys",
-      "iam:UpdateAccessKey",
-    ]
-    resources = ["arn:aws:iam::${var.aws_account_id}:user/${local.scoped_prefix}-restic"]
   }
 }
 

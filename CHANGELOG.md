@@ -2,6 +2,57 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-11-28: no IAM user; backups use the owner's SSO session
+
+The owner uses only AWS SSO (local) and GitHub OIDC (CI): no IAM users or
+long-lived keys. ALASKA now follows the same pattern as TradingAgents-Funds-Runner.
+
+- **Deviation from spec 12** ("a dedicated IAM user, this bucket only"): the
+  `jyjulianwong-alaska-restic` user, its policy and access key are removed from
+  `terraform/`, along with their outputs. The CI role loses its IAM permissions;
+  it can manage only the backup bucket.
+- `ops/backup.sh` gets short-lived credentials with
+  `aws configure export-credentials` and passes them to the restic container for
+  that run only. It defaults `RESTIC_REPOSITORY` to the account's bucket. It has a
+  new `restore DIR` command, which `ops/restore.md` (B) now uses.
+- `.env.backup` holds only `RESTIC_PASSWORD`, an optional `RESTIC_REPOSITORY`
+  override and the healthcheck URL.
+- Trade-off: backups need a live SSO session, so they can't run unattended. The
+  old IAM user couldn't delete object versions; an SSO admin session can, so
+  the protection against a compromised Mac is now the session's short lifetime
+  rather than a restricted key.
+
+## 2026-11-28: backups no longer assume a Mac-wide backup tool
+
+The docs no longer rely on a Mac-wide file backup being turned on, since many
+owners won't have one. Backups are now described as two layers: the `mongo-dump`
+service's daily dumps on the Mac (database only), and restic to S3 off-site
+(optional, and the only copy that survives losing the Mac).
+
+- `ops/backup.sh` now also backs up `librechat/skill` (LibreChat skills). It
+  still leaves out the live `mongo/` files (each run takes a fresh dump instead),
+  the older dumps in `backups/mongo/` (restic keeps its own history) and
+  `librechat/logs/`.
+- `ops/restore.md` has two paths: A (database broken, from a local dump) and B
+  (new Mac or lost data folder, from restic). Its table says what each backup
+  covers.
+
+## 2026-11-28: one model, `x-ai/grok-4.20`, for every role
+
+Every model role (chat, titles, memory, summarisation, digest) now uses
+`x-ai/grok-4.20`, replacing the previous per-role models. Keeping every role on
+one model means private transcripts go to a single provider.
+
+- **Deviation from spec 5.1:** the spec prefers a Gemini-family chat model, for
+  video later. Grok 4.20 has no video input on OpenRouter (text, image and file
+  only), so the video spike (spec 5.6) now starts at option 2 (ffmpeg frames plus
+  a Whisper transcript via a `media-mcp`), unless the chat model changes first.
+- **Cost:** about 10× more for the memory, summary, title and digest work than
+  the previous cheap models ($1.25/$2.50 per M tokens in/out, $0.20/M for cached
+  input). README "Models" has the new estimate and says how to cut it.
+- README "Models", the video plan and ARCHITECTURE.md's diagrams are updated to
+  match.
+
 ## 2026-11-28: temporary iOS home-screen layout patch (TODO: LibreChat#4891)
 
 In the iOS home-screen app, LibreChat v0.8.9's composer ignores the bottom safe area:
@@ -149,8 +200,8 @@ data persists and day-to-day use is convenient.
   2-day grace.
 - **No change to:** LibreChat config, the MCP servers, memory, the persona split,
   Mongo users, network isolation, or `127.0.0.1:3080` as the only published port.
-- The README's Host setup and Phases 1–5 are replaced by a single "Setup on your
-  Mac" with five parts. Each part keeps its acceptance checks.
+- The README's separate host setup and staged setup sections are replaced by a
+  single "Setup on your Mac" with five parts. Each part keeps its acceptance checks.
 
 ## 2026-11-27: private persona, public template
 
@@ -221,7 +272,7 @@ and updates its own state as it acts.
   insert/update `memoryentries`. The persona is mounted read-only; `/data/space`
   is read-write. If `ALASKA_OWNER_EMAIL` isn't set yet, space-mcp still starts
   (LibreChat waits for it to be healthy) and just skips the memory sync. Setting
-  the email moved from Phase 3 to Phase 1 in the README for that reason.
+  the email moved to the first setup step in the README for that reason.
   **Existing Mongo data directories** don't re-run the init script. Create the
   user by hand with the `createRole`/`createUser` lines for `alaskaSpace` from
   `mongo/init/01-create-users.js`, run as root in mongosh. Not needed on a fresh
@@ -384,7 +435,7 @@ the reason. Spec section numbers are in brackets.
   15–20 range. Both prompts (`prompt`, `updatePrompt`) are custom, to keep
   decisions, commitments, open loops and facts.
 - **Web search uses LibreChat's tool, not OpenRouter's `:online`** [5.5]. The
-  spec's phase-1 choice has two problems. `:online` searches on *every* request,
+  spec's initial choice has two problems. `:online` searches on *every* request,
   adding cost and latency to "morning" as much as to "latest on X". It applies to
   a model, not an agent, so a separate "search preset" would lose the persona,
   memory and notes tools. LibreChat's own `webSearch` is a tool the agent calls
@@ -402,7 +453,7 @@ the reason. Spec section numbers are in brackets.
   is added on top of the 2,000-token total.
 - **The default agent is referenced by id** [5.2]. Agents live in Mongo, not
   YAML, so `modelSpecs` carries a placeholder `agent_id` that you replace after
-  creating the agent (README, Phase 1). LibreChat filters out a spec whose agent
+  creating the agent (README setup). LibreChat filters out a spec whose agent
   doesn't exist, so the placeholder is harmless.
 
 #### Digest job [7]
@@ -483,9 +534,9 @@ the reason. Spec section numbers are in brackets.
   and `fmt`; the shell scripts parse. The Python code passes 55 tests (93%
   coverage, including a real MCP client/server round trip over HTTP), mypy
   `--strict` and ruff.
-- Phase 1–5 acceptance checks (README) need the real host, accounts and keys.
+- The README setup's acceptance checks need the real host, accounts and keys.
 - The restore test isn't done yet (spec 12 requires one).
-- Phase 6 video spike: not started. The plan is in the README.
+- Video spike: not started. The plan is in the README.
 - The persona (now `persona/persona-template.md`, copied to your private
   `persona.md`) is a first draft for you to review (spec 6).
 

@@ -1,7 +1,6 @@
 name: Deploy Terraform
 
-# The only cloud infrastructure: the S3 backup bucket and the restic IAM user
-# (terraform/). Plan on PRs, apply on main. Auth is OIDC via the role
+# The only cloud infrastructure: the S3 backup bucket (terraform/). Plan on PRs, apply on main. Auth is OIDC via the role
 # scripts/bootstrap.sh creates — no static AWS keys in GitHub.
 
 on:
