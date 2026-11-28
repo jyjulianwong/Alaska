@@ -313,7 +313,7 @@ reaches memory until the owner confirms it in chat or adds it in the UI.
 | Concern | Control |
 |---|---|
 | Public exposure | None: no port forwarding, no Funnel. LibreChat binds `127.0.0.1:3080`; Tailscale Serve is the only way in. A Tailscale ACL limits access to the owner's devices. |
-| Accounts | Registration closed after the owner signs up. Strong password plus 2FA. No social login, no password reset. |
+| Accounts | Registration closed after the owner signs up. Strong, unique password. No social login, no password reset. Reachable only from your own tailnet devices. |
 | Mongo | Auth on. Not published, and on the internal network only. Four least-privilege users (`mongo/init/01-create-users.js`): `librechat` (readWrite on the app DB), `alaska_digest` (find on the app DB, insert/update on `memoryentries`), `alaska_space` (find on `users`, find/insert/update on `memoryentries`), `alaska_backup` (the built-in `backup` role). |
 | Containers | ALASKA's containers run as a non-root uid with `read_only: true`, `cap_drop: ALL` and `no-new-privileges`. They get only the env vars they need, never the whole `.env`. notes-mcp mounts the notes read-only. context-mcp holds no data and mounts only `persona/` read-only (for the home location); it sends Open-Meteo only a place name or coordinates. space-mcp has no internet; it mounts `persona/` read-only and `/data/space` read-write. |
 | Secrets and personal data | `.env`, `.env.backup` and `persona/persona.md` are git-ignored; the env files are mode 600. Only the public-safe `persona-template.md` is committed. gitleaks runs in CI. Backup credentials are kept out of `.env` because LibreChat loads that file wholesale. |
@@ -327,7 +327,8 @@ reaches memory until the owner confirms it in chat or adds it in the UI.
 
 | I want to… | Look at |
 |---|---|
-| Change the personality | Your private `persona/persona.md` (git-ignored; from `persona-template.md`), then paste it into the agent's Instructions |
+| Correct or delete what ALASKA remembers | README → "Editing your agent's memory" (notes are files under `ALASKA_DATA_ROOT_DIR/notes`; facts in the Memories panel) |
+| Change the personality | Your private `persona/persona.md` (git-ignored; from `persona-template.md`), then paste it into the agent's Instructions: README → "Updating your agent's persona" |
 | Improve the persona for everyone | `persona/persona-template.md` (committed, so keep it public-safe), then merge into your copy by hand |
 | Change models | `librechat.yaml` (`endpoints`, `memory.agent`, `summarization`) and the agent; `ALASKA_DIGEST_MODEL` |
 | Change what memory may hold | `librechat.yaml` `memory.validKeys` and `memory.agent.instructions` |

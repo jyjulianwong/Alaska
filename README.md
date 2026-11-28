@@ -287,8 +287,6 @@ Everything runs from the repo folder. Each part ends with what to check.
    `docker compose restart api space-mcp`. Check the sign-up link has gone.
    LibreChat reads `.env` only at startup; restarting space-mcp makes it write the
    `space` memory entry now that your account exists.
-4. Enable 2FA under *Settings → Account → Two-factor authentication*, and save
-   the backup codes.
 
 ### 3. Create the ALASKA agent
 
@@ -296,7 +294,8 @@ Everything runs from the repo folder. Each part ends with what to check.
    - **Name:** `ALASKA`
    - **Model:** provider `OpenRouter`, model `google/gemini-3.8-flash`
    - **Instructions:** everything in your `persona/persona.md` (not the template)
-     below the `---` line
+     below the `---` line. You'll repeat this paste whenever you edit the persona:
+     see [Updating your agent's persona](#updating-your-agents-persona)
    - **Model parameters:** *Max context tokens* = `75000`. This drives the
      summarisation trigger.
    - **Capabilities:** *Web Search* on, file upload on.
@@ -337,7 +336,7 @@ Everything runs from the repo folder. Each part ends with what to check.
 3. Set `DOMAIN_CLIENT` and `DOMAIN_SERVER` in `.env` to that URL, then run
    `docker compose restart api`.
 4. On the phone, install the Tailscale app and sign in with the same account.
-   Open the URL, sign in (with 2FA), and add it to your home screen: *Share → Add
+   Open the URL, sign in, and add it to your home screen: *Share → Add
    to Home Screen* on iOS, or *⋮ → Add to Home screen* on Android.
 5. Optional:
    - Disable key expiry for the Mac (admin console → *Machines* → the Mac → *Disable
@@ -367,9 +366,10 @@ From a device that's not on your tailnet, the URL doesn't load.
 - Optional alerts: [`ops/healthchecks.md`](ops/healthchecks.md). On a laptop,
   only the digest check is useful.
 
-**Check:** restart the Mac and log in. After Docker Desktop starts, ALASKA works
-from your phone with no commands. If it doesn't come back, run
-`docker compose up -d` in the repo folder.
+**Check:** restart the Mac and log in. ALASKA should work from your phone with no
+commands. Also tick *Launch Tailscale at login* in Tailscale's settings. If it
+doesn't come back, see
+[Restarting after the Mac shuts down](#restarting-after-the-mac-shuts-down).
 
 ### 6. Later (optional): video
 
@@ -388,15 +388,18 @@ every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome
   working memory; the notes and memory are the source of truth. Each night (or
   when the Mac next wakes), the digest turns yesterday into notes and refreshes
   `yesterday` / `this_week`, so a new chat already knows what's going on.
-- **After a restart:** log in, and Docker Desktop brings everything back. If it
-  doesn't, run `docker compose up -d` in the repo folder. Your data is in
+- **After a restart:** log in, and Tailscale and Docker Desktop bring everything
+  back (details and fixes:
+  [Restarting after the Mac shuts down](#restarting-after-the-mac-shuts-down)).
+  Your data is in
   `~/Alaska/Data` and survives restarts, `docker compose down`, and image rebuilds.
   Only deleting that folder, or `docker compose down -v` (which removes Docker
   volumes; ALASKA uses only LibreChat's small `librechat-data` volume), loses
   anything.
-- **Fix the memory in the UI.** If ALASKA has something wrong about you, edit or
-  delete it in the **Memories** panel. Don't argue it out in chat. Leave
-  `yesterday`, `this_week` and `now` alone; scheduled jobs overwrite them.
+- **Fix the memory directly.** If ALASKA has something wrong about you, edit or
+  delete it in the **Memories** panel, or correct the daily note it came from.
+  Don't argue it out in chat. See
+  [Editing your agent's memory](#editing-your-agents-memory).
 - **Change ALASKA's space by just saying so.** "Your flat's flooded", "you're on a
   train to Edinburgh now", "there's a cat on your desk". It records the change
   and lives with it from then on, in every chat. Ask "what's changed in your
@@ -404,14 +407,12 @@ every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome
   default. Don't edit the `space` entry in the Memories panel; space-mcp
   overwrites it on the next change. To change the *default* home, edit the
   YAML under "# Your space" in `persona/persona.md` (this resets the live space to
-  the new default).
-- **Editing the persona.** `persona/persona.md` is git-ignored, so `git pull` never
-  touches it. After editing it, paste it into the agent again, then run
-  `docker compose restart space-mcp`. The scheduler picks up `Home:` on its next
-  `now` refresh.
+  the new default; see [Updating your agent's persona](#updating-your-agents-persona)).
+- **Editing the persona:** see [Updating your agent's persona](#updating-your-agents-persona).
+  The short version: edit the file, then paste it into the agent again.
 - **Moving or travelling?** Change `Home:` in `persona.md` and re-paste the persona
-  into the agent. For a short trip, set `ALASKA_HOME_LOCATION` in
-  `.env` instead, and clear it when you're back.
+  into the agent ([how](#updating-your-agents-persona)). For a short trip, set
+  `ALASKA_HOME_LOCATION` in `.env` instead, and clear it when you're back.
 - **Review the inbox now and then.** Ask "anything in the inbox?", then tell
   ALASKA which facts to remember. Delete reviewed lines from
   `~/Alaska/Data/notes/inbox.md` if you like.
@@ -419,6 +420,191 @@ every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome
   them.
 - **Don't paste sensitive identifiers** (bank, card, ID numbers). The prompts tell
   every model to redact them, but not sending them is better.
+
+## Updating your agent's persona
+
+Your persona exists in **two copies**, and they do different jobs:
+
+| Copy | Read by | Edit it? |
+|---|---|---|
+| `persona/persona.md` (git-ignored, yours) | **You**, as the master copy. The services also read it: the `Home:` line (time, weather, the `now` entry) and the YAML under `# Your space` (the default space) | **Yes, always here** |
+| The ALASKA agent's **Instructions** in LibreChat | The chat model, on every message | **No.** Replace it from the file, as below |
+
+LibreChat keeps the agent's instructions in its own database, so editing the file
+doesn't change what the model reads until you paste it in again. The two copies
+drift apart silently, so treat step 3 as part of every edit.
+
+### Every time you change the persona
+
+1. **Edit `persona/persona.md`**, never the template and never the Instructions box.
+2. **Check it still parses** (the `Home:` line and the space YAML):
+   ```bash
+   uv run pytest -q tests/test_now.py tests/test_space.py
+   ```
+3. **Update the agent.** In the Agent Builder, select ALASKA. Select everything in
+   **Instructions** and replace it with everything **below the `---` line** in
+   `persona.md` (not the `<!-- … -->` header above it). Save.
+4. **Only if you changed the YAML under `# Your space`:**
+   `docker compose restart space-mcp`. This **resets the live space** to the new
+   default: changes made in chat (lamp off, the cat) are dropped, though
+   `space_history` keeps a record. For a one-off change, tell ALASKA in chat
+   instead of editing the default.
+5. **Start a new chat.** Open chats also use the new instructions from their next
+   message, but earlier replies stay in the old voice.
+
+### What each part of the file affects
+
+| You changed… | Takes effect | Steps needed |
+|---|---|---|
+| Voice, rules, anything else | After you paste it into the agent | 1, 2, 3, 5 |
+| `Home: **City, Country**` | Tools: their next call. `now`: within 10 min (`docker compose run --rm digest now` to force) | 1, 2, 3 (so the model's copy agrees) |
+| The YAML under `# Your space` | When space-mcp restarts | 1, 2, 3, 4 |
+
+### Rules that keep it working
+
+- **Keep the structure the code reads:** the `Home: **City, Country**` line, the
+  `# Your space` heading, and a fenced ```` ```yaml ```` block under it. Everything
+  else (wording, sections, length) is up to you.
+- **Never put the date or time in the persona**, nor LibreChat's
+  `{{current_date}}`-style variables. They would move the whole persona out of the
+  prompt cache, making every message cost more. ALASKA gets the time from `now`.
+- **Renaming the assistant** goes beyond the persona. "ALASKA" also appears in the
+  agent's name, the `modelSpecs` label in `librechat.yaml`, and the digest prompts
+  (`src/alaska/digest/prompts/`).
+- **Some behaviour isn't in the persona at all.** What the memory agent saves is
+  `memory.agent.instructions` in `librechat.yaml`, as is how long chats are
+  summarised (`summarization`). Restart `api` after editing those.
+- **`git pull` never touches `persona.md`.** If an update improves
+  `persona-template.md`, compare (`diff persona/persona-template.md
+  persona/persona.md`) and copy across what you want, then follow the steps above.
+- **Recreating the agent** gives it a new id. Put the new id in `modelSpecs` in
+  `librechat.yaml` and restart `api`, or every new chat fails to load.
+
+## Editing your agent's memory
+
+ALASKA's memory lives in several places (see [Where memory lives](#where-memory-lives)).
+They're all yours to inspect, correct and delete, but each works differently. Paths
+below use the default data folder, `~/Alaska/Data` (`ALASKA_DATA_ROOT_DIR`).
+
+| What | Where | Inspect | Update | Delete |
+|---|---|---|---|---|
+| **Daily notes** | `~/Alaska/Data/notes/daily/YYYY-MM-DD.md` | Open the file, or ask ALASKA | Edit the file | Delete the file |
+| **Weekly notes** | `~/Alaska/Data/notes/weekly/YYYY-Www.md` | Open the file, or ask ALASKA | Edit the file | Delete the file |
+| **Inbox** (unconfirmed facts) | `~/Alaska/Data/notes/inbox.md` | Open it, or "anything in the inbox?" | Edit the file | Delete lines |
+| **Facts about you**: `profile`, `preferences`, `people`, `projects`, `routines` | LibreChat → **Memories** panel | Memories panel | Edit there, or tell ALASKA | Delete there, or "forget …" |
+| **`yesterday`, `this_week`** | Memories panel (rebuilt from the daily notes) | Memories panel | Edit the daily notes, then refresh (below) | Rebuilt nightly |
+| **`now`** (time + weather), **`space`** | Memories panel (written by the jobs) | Memories panel | Don't. Overwritten within 10 min / on the next space change | Don't |
+
+### Daily and weekly notes
+
+These are plain Markdown files, one per day and one per ISO week (Monday to Sunday;
+`2026-W48` is 23–29 Nov 2026). ALASKA reads them through its notes tools each time
+it answers a question about the past.
+
+**Inspect**
+```bash
+ls ~/Alaska/Data/notes/daily ~/Alaska/Data/notes/weekly
+open ~/Alaska/Data/notes/daily/2026-11-26.md       # or cat, or any editor
+grep -ril "pottery" ~/Alaska/Data/notes              # find a topic
+```
+Or ask ALASKA: "what's in your notes for 26 November?", "list your recent notes",
+"search your notes for pottery". These are the same tools it uses itself
+(`get_day`, `list_recent`, `search_notes`).
+
+**Update**: edit the file in any editor. The change is live immediately; nothing
+needs restarting.
+- Keep the front matter (the `---` block at the top) and the `## Summary`,
+  `## Decisions`, etc. headings. The first line under `## Summary` is what
+  `list_recent` shows, and `## New facts about the owner` is what feeds the inbox.
+- **Your edits are safe from the nightly job.** The scheduler only digests days it
+  hasn't done before, so it never revisits an edited day.
+- **Your edits are not safe from a manual re-run.** `digest daily --date …` and
+  `digest backfill` overwrite that day's file. So does the Sunday rollup for its
+  weekly note.
+- **Weekly notes are built from the dailies** when a week's Sunday is digested. Fix
+  a daily before then and the fix flows into the weekly; after that, edit the
+  weekly as well.
+- **`yesterday` and `this_week` don't update by themselves** when you edit a note.
+  Rebuild them from the edited files:
+  ```bash
+  docker compose run --rm digest refresh-memory                    # yesterday + this week
+  docker compose run --rm digest refresh-memory --date 2026-11-26  # as of a given day
+  ```
+
+**Regenerate from the original chats**, discarding any edits to that day or week:
+```bash
+docker compose run --rm digest daily --date 2026-11-26
+docker compose run --rm digest weekly --week 2026-W48     # or: --week last
+docker compose run --rm digest refresh-memory
+```
+A day with no messages left in LibreChat is skipped, and its existing note is kept.
+
+**Delete**
+```bash
+rm ~/Alaska/Data/notes/daily/2026-11-26.md
+rm ~/Alaska/Data/notes/weekly/2026-W48.md     # get_week then falls back to that week's dailies
+docker compose run --rm digest refresh-memory  # if it was yesterday or this week
+```
+Then remove that day's `## 2026-11-26` block from `inbox.md` if it has one.
+
+**To make ALASKA truly forget a day**, deleting the note isn't enough: the
+conversations are still in LibreChat, and a later `daily` or `backfill` would
+rebuild the note from them.
+1. Delete the day's conversations in LibreChat (each chat's menu → *Delete*).
+2. Delete the daily note, edit or delete that week's weekly note, and remove the
+   day's block from `inbox.md`.
+3. Run `docker compose run --rm digest refresh-memory`.
+4. Remember the backups. Time Machine, the daily Mongo dumps in
+   `~/Alaska/Data/backups/mongo` (14 kept, so gone after two weeks), and any
+   off-site restic snapshots still hold the old copies until they age out.
+
+### The inbox
+
+`~/Alaska/Data/notes/inbox.md` collects "new facts about the owner" that the
+digest spotted but **did not** save to memory. Nothing in it is used until you
+confirm it.
+- **Review:** ask "anything in the inbox?". To keep a fact, tell ALASKA "remember
+  that …", or add it in the Memories panel.
+- **Edit or delete** lines freely in any editor. Reviewed lines can simply go.
+- Re-running a day's digest replaces that day's `## YYYY-MM-DD` block. Other days
+  are untouched.
+
+### Facts about you (the Memories panel)
+
+`profile`, `preferences`, `people`, `projects` and `routines` are saved by LibreChat's
+memory agent while you chat. They're injected into every message, so wrong ones
+matter.
+- **Inspect / edit / delete:** open the **Memories** panel in LibreChat's side
+  panel. Edits take effect from the next message.
+- **In chat:** "remember that I…", "forget that I…", "that's wrong, actually…".
+- **Per chat:** switch memory off for one conversation with the toggle (Settings →
+  Personalization), or use a **temporary chat**, which the digest also skips.
+- **Size limit:** all entries together are capped at 2,500 tokens. Once full, new
+  memories are refused, so prune old or vague entries now and then.
+
+### The job-owned entries: `yesterday`, `this_week`, `now`, `space`
+
+These also show in the Memories panel, but programs write them. Edits made there
+don't last:
+- **`yesterday` / `this_week`:** rebuilt from the daily notes every night (or when
+  the Mac wakes). To change them, edit the notes and run `refresh-memory`, as
+  above.
+- **`now`:** rewritten every 10 minutes from the clock and the weather.
+- **`space`:** rewritten whenever the space changes. Change it by telling ALASKA
+  ("I've switched off your lamp"), or "reset your space" for the persona's
+  default. Inspect the full state and its history with
+  `cat ~/Alaska/Data/space/state.json` and `tail ~/Alaska/Data/space/history.jsonl`,
+  or ask "what's changed in your flat?".
+
+Deleting any of the four in the panel is harmless: each comes back on its next
+refresh.
+
+### Long chats
+
+When a chat gets long, LibreChat replaces its older turns with a summary
+checkpoint. That summary belongs to the conversation and isn't editable. To
+correct something in it, say so in the chat, or start a new chat. The nightly
+notes are built from the original messages, not from the summary.
 
 ---
 
@@ -443,6 +629,63 @@ All commands run in the repo folder.
 
 Every digest command is idempotent. A re-run overwrites that day's or week's file.
 
+### Restarting after the Mac shuts down
+
+After a restart, a shutdown, or a flat battery, **logging in is normally all it
+takes**. Nothing needs re-running.
+
+**What comes back by itself, in order:**
+1. **Tailscale** starts at login and reconnects. Its `tailscale serve` setting is
+   saved, so `https://<mac>.<tailnet>.ts.net` is published again.
+2. **Docker Desktop** starts at login and restarts every ALASKA container
+   (`restart: unless-stopped`): LibreChat, Mongo, the three MCP servers, the
+   scheduler and mongo-dump.
+3. **LibreChat** is usable a minute or two later, on the Mac and the phone.
+4. **The scheduler catches up within a minute:** a fresh `now` (date, time,
+   weather), then the nightly digest for any days missed while the Mac was off,
+   up to 7 back.
+
+**Settings this depends on** (set once, during setup):
+
+| Setting | Where |
+|---|---|
+| Start Docker Desktop when you sign in | Docker Desktop → *Settings → General* |
+| Launch Tailscale at login | Tailscale menu → *Settings* |
+| Tailscale serve, published with `--bg` | `tailscale serve --bg 3080` (once) |
+
+**Never needed after a restart:** `tailscale serve`, `scripts/setup.sh`,
+`docker compose build`, re-pasting the persona, or recreating the agent. Your data
+in `~/Alaska/Data` survives restarts, `docker compose down` and rebuilds.
+
+**Check it's back** (in the repo folder):
+```bash
+docker compose ps            # 7 services Up; api, mongodb and the *-mcp show (healthy)
+tailscale serve status       # https://<mac>.<tailnet>.ts.net (tailnet only) → 127.0.0.1:3080
+```
+Then open ALASKA on your phone. The Memories panel's `now` entry should show the
+current time within about ten minutes.
+
+**If something didn't come back:**
+
+| Symptom | Fix |
+|---|---|
+| `docker compose ps` shows nothing, or "Cannot connect to the Docker daemon" | Open Docker Desktop, wait for it to say *running*, then `docker compose up -d` |
+| Some containers are missing or `Exited` | `docker compose up -d` (safe to run any time; it only starts what's down) |
+| `space-mcp` keeps restarting | `docker compose logs space-mcp`. Usually the persona's space YAML or `Home:` line, see [Updating your agent's persona](#updating-your-agents-persona) |
+| Works on the Mac, not the phone | Is Tailscale on and connected on **both**? `tailscale serve status` empty? Run `tailscale serve --bg 3080` |
+| Tailscale asks you to log in again | The Mac's device key expired. Log in, and consider disabling key expiry for it in the admin console |
+| Phone says the page can't be reached, but nothing else is wrong | The Mac is asleep. Wake it, and see *Sleep* under [Keep it reachable and safe](#5-keep-it-reachable-and-safe) |
+
+**Shut down cleanly when you can.** Quitting Docker Desktop (or running
+`docker compose stop`) before a planned shutdown lets Mongo close its files
+neatly. An unexpected power cut is usually fine too, since Mongo recovers on the
+next start. If it ever doesn't, restore the latest daily dump
+([`ops/restore.md`](ops/restore.md), case A).
+
+**Sleep isn't a restart.** When the Mac sleeps, everything pauses and resumes on
+wake with nothing to do. The scheduler refreshes `now` within a minute and catches
+up any missed digests.
+
 ### Updating
 
 ```bash
@@ -451,9 +694,8 @@ docker compose up -d --build
 ```
 
 `git pull` never touches your `persona.md`. If an update changes
-`persona-template.md`, compare it with your copy
-(`diff persona/persona-template.md persona/persona.md`) and bring across what you
-want by hand.
+`persona-template.md`, see
+[Updating your agent's persona](#updating-your-agents-persona).
 
 ### Upgrading LibreChat
 
@@ -499,7 +741,7 @@ Nothing is deployed by CI: ALASKA runs on your Mac, which pulls `main` itself
 | 1 | Name and personality | ALASKA. The first draft is `persona/persona-template.md`. Copy it to your private, git-ignored `persona/persona.md` and make it yours. |
 | 2 | Models | See [Models](#models). |
 | 3 | Video in v1? | No. Phase 2, plan above. |
-| 4 | Memory write API? | LibreChat's REST API needs an interactive JWT session, which doesn't work with 2FA for a headless job. So the job writes `memoryentries` directly, matching the v0.8.9 schema exactly, in one isolated function (`librechat/db.py:set_memory`, now also used for `now` and `space`) with a Mongo role limited to that collection. |
+| 4 | Memory write API? | LibreChat's REST API needs a logged-in JWT session, so a headless job would have to store your password and replay the login. So the job writes `memoryentries` directly, matching the v0.8.9 schema exactly, in one isolated function (`librechat/db.py:set_memory`, now also used for `now` and `space`) with a Mongo role limited to that collection. |
 | 5 | Summarisation settings? | Supported in v0.8.9 via the top-level `summarization` block (`trigger`, `retainRecent`, custom prompts). The old per-endpoint `summarize` key has been removed. No fallback needed. |
 | 6 | Backup tool | Time Machine over `~/Alaska/Data` plus daily Mongo dumps; restic to S3 (pinned Docker image) as the optional off-site layer. |
 

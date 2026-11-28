@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/persona/persona.md)",
+      "Read(**/persona/persona.md)"
+    ]
+  }
+}

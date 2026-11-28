@@ -83,7 +83,7 @@ plaintext secrets.
 
 ## Check
 
-- [ ] Sign in with the same password; 2FA still works (its secret is in Mongo).
+- [ ] Sign in with the same password.
 - [ ] Old conversations are listed and open.
 - [ ] The Memories panel shows your entries, and `space` matches your space
       (space-mcp rewrites it on start).

@@ -135,8 +135,8 @@ class LibreChatDB:
     # MEMORY WRITE — the one place this project writes to LibreChat's database.
     #
     # LibreChat has a REST API for memories (api/server/routes/memories.js), but it
-    # sits behind `requireJwtAuth`, i.e. an interactive login session — with 2FA on
-    # (spec 5.7) there is no clean headless way to obtain one. So the job writes the
+    # sits behind `requireJwtAuth`, i.e. a logged-in session; a headless job would
+    # have to store the owner's password and replay the login. So the job writes the
     # `memoryentries` collection directly, mirroring exactly what LibreChat's own
     # `setMemory` does (packages/data-schemas/src/methods/memory.ts, v0.8.9):
     #

@@ -11,7 +11,8 @@ runs end to end; replace them in persona.md. Improvements that suit everyone
 (rules, structure) belong here, then merge them into your copy by hand.
 
 persona.md is pasted into the ALASKA agent's Instructions in the Agent
-Builder. Keep it stable: it sits at the very start of every prompt, so edits
+Builder, and pasted AGAIN after every edit: LibreChat keeps its own copy (README →
+"Updating your agent's persona"). Keep it stable: it sits at the very start of every prompt, so edits
 reset the provider's prompt cache. Everything below the line is the prompt.
 
 LOCATION: set "Home:" under "Where you are" to the assistant's home, as
