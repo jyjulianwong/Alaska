@@ -24,7 +24,7 @@ x-digest: &digest
   environment:
     ALASKA_MONGO_URI: mongodb://alaska_digest:${MONGO_DIGEST_PASSWORD}@mongodb:27017/LibreChat?authSource=LibreChat
     ALASKA_OPENROUTER_API_KEY: ${ALASKA_OPENROUTER_API_KEY:-}
-    ALASKA_DIGEST_MODEL: ${ALASKA_DIGEST_MODEL:-anthropic/claude-haiku-5.5}
+    ALASKA_DIGEST_MODEL: ${ALASKA_DIGEST_MODEL:-x-ai/grok-4.20}
     ALASKA_OWNER_EMAIL: ${ALASKA_OWNER_EMAIL:-}
     ALASKA_HC_PING_URL: ${ALASKA_HC_PING_URL:-}
     ALASKA_HC_NOW_PING_URL: ${ALASKA_HC_NOW_PING_URL:-}

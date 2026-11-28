@@ -189,11 +189,9 @@ Chosen from OpenRouter's live model list on 2026-11-27. Change them in
 
 | Role | Model | $/M tokens in · out | Why |
 |---|---|---|---|
-| **CHAT_MODEL** | `google/gemini-3.8-flash` | 0.83 · 4.13 | Strong, fast and multimodal: text, image, file, audio **and video** input, tool calling, 1M context. A Gemini model, as the spec prefers for phase-2 video. Gemini also caches repeated prompt prefixes implicitly, which suits the stable persona-plus-memory prefix. |
-| **MEMORY_MODEL** | `anthropic/claude-haiku-5.5` | 0.10 · 0.50 | Cheap, fast, and reliable at tool calls. The memory agent works entirely by calling `set_memory` / `delete_memory`. Also used for chat titles and summarisation. |
-| **DIGEST_MODEL** | `anthropic/claude-haiku-5.5` | 0.10 · 0.50 | Cheap, with a 1M context, and good at "summarise only what's there". The same model as memory, so your private transcripts go to as few providers as possible. (`deepseek/deepseek-v4.1-flash` is marginally cheaper but would add another provider.) |
-| *Fallback* | `anthropic/claude-sonnet-5.5` | 2.00 · 10.00 | Listed in the endpoint so you can switch the agent to it for hard reasoning. |
-| *Alternative* | `x-ai/grok-4.20` | 1.25 · 2.50 | Added at your request. Text, image and file input, tool calling, 2M context. Pick it in the model picker or the Agent Builder. |
+| **CHAT_MODEL** | `x-ai/grok-4.20` | 0.83 · 4.13 | Strong, fast and multimodal: text, image, file, audio **and video** input, tool calling, 1M context. A Gemini model, as the spec prefers for phase-2 video. Gemini also caches repeated prompt prefixes implicitly, which suits the stable persona-plus-memory prefix. |
+| **MEMORY_MODEL** | `x-ai/grok-4.20` | 0.10 · 0.50 | Cheap, fast, and reliable at tool calls. The memory agent works entirely by calling `set_memory` / `delete_memory`. Also used for chat titles and summarisation. |
+| **DIGEST_MODEL** | `x-ai/grok-4.20` | 0.10 · 0.50 | Cheap, with a 1M context, and good at "summarise only what's there". The same model as memory, so your private transcripts go to as few providers as possible. (`deepseek/deepseek-v4.1-flash` is marginally cheaper but would add another provider.) |
 
 **Rough cost:** the digest is well under $0.10/month. Chat depends on usage: on the
 order of $5–15/month for daily phone use with summarisation keeping contexts
@@ -292,7 +290,7 @@ Everything runs from the repo folder. Each part ends with what to check.
 
 1. Open the Agent Builder in the side panel and create:
    - **Name:** `ALASKA`
-   - **Model:** provider `OpenRouter`, model `google/gemini-3.8-flash`
+   - **Model:** provider `OpenRouter`, model `x-ai/grok-4.20`
    - **Instructions:** everything in your `persona/persona.md` (not the template)
      below the `---` line. You'll repeat this paste whenever you edit the persona:
      see [Updating your agent's persona](#updating-your-agents-persona)

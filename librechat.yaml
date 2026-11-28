@@ -34,13 +34,10 @@ endpoints:
       baseURL: "https://openrouter.ai/api/v1"
       models:
         default:
-          - "google/gemini-3.8-flash"     # CHAT_MODEL
-          - "anthropic/claude-haiku-5.5"  # MEMORY_MODEL (and titles, summaries)
-          - "anthropic/claude-sonnet-5.5" # stronger fallback for hard questions
-          - "x-ai/grok-4.20"              # text/image/file, tools, 2M context ($1.25/$2.50 per M)
+          - "x-ai/grok-4.20" # text/image/file, tools, 2M context ($1.25/$2.50 per M)
         fetch: false # pinned list: no surprise model swaps
       titleConvo: true
-      titleModel: "anthropic/claude-haiku-5.5"
+      titleModel: "x-ai/grok-4.20"
       dropParams: ["stop"]
       modelDisplayLabel: "OpenRouter"
 
@@ -88,7 +85,7 @@ memory:
   agent:
     enabled: true
     provider: "OpenRouter" # must equal the custom endpoint's `name`
-    model: "anthropic/claude-haiku-5.5"
+    model: "x-ai/grok-4.20"
     model_parameters:
       temperature: 0.2
     instructions: |
@@ -130,7 +127,7 @@ memory:
 summarization:
   enabled: true
   provider: "OpenRouter"
-  model: "anthropic/claude-haiku-5.5"
+  model: "x-ai/grok-4.20"
   parameters:
     temperature: 0.2
   maxSummaryTokens: 2000

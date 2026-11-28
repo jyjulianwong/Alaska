@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     # has its own spend limit and its own line in OpenRouter's activity view.
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    digest_model: str = "anthropic/claude-haiku-5.5"
+    digest_model: str = "x-ai/grok-4.20"
     # Read-mostly Mongo user (mongo/init/01-create-users.js): `find` on the whole
     # LibreChat database, `insert`/`update` on memoryentries only.
     mongo_uri: str = ""
