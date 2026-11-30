@@ -45,7 +45,7 @@ flowchart TB
         end
     end
 
-    INTERNET(["OpenRouter · Keenable · Open-Meteo · S3 · Healthchecks.io"])
+    INTERNET(["OpenRouter · Keenable · Open-Meteo · Healthchecks.io"])
 
     DEV --> SERVE --> LO --> API
     API --> MONGO
@@ -316,8 +316,8 @@ reaches memory until the owner confirms it in chat or adds it in the UI.
 | Accounts | Registration closed after the owner signs up. Strong, unique password. No social login, no password reset. Reachable only from your own tailnet devices. |
 | Mongo | Auth on. Not published, and on the internal network only. Four least-privilege users (`mongo/init/01-create-users.js`): `librechat` (readWrite on the app DB), `alaska_digest` (find on the app DB, insert/update on `memoryentries`), `alaska_space` (find on `users`, find/insert/update on `memoryentries`), `alaska_backup` (the built-in `backup` role). |
 | Containers | ALASKA's containers run as a non-root uid with `read_only: true`, `cap_drop: ALL` and `no-new-privileges`. They get only the env vars they need, never the whole `.env`. notes-mcp mounts the notes read-only. context-mcp holds no data and mounts only `persona/` read-only (for the home location); it sends Open-Meteo only a place name or coordinates. space-mcp has no internet; it mounts `persona/` read-only and `/data/space` read-write. |
-| Secrets and personal data | `.env`, `.env.backup` and `persona/persona.md` are git-ignored; the env files are mode 600. Only the public-safe `persona-template.md` is committed. gitleaks runs in CI. Backup credentials are kept out of `.env` because LibreChat loads that file wholesale. |
-| Backups | restic encrypts client-side. The bucket is private, versioned, SSE and TLS-only. No AWS keys live on the Mac: `ops/backup.sh` uses short-lived credentials from the owner's SSO session. Overwritten or deleted objects are kept for 90 days. |
+| Secrets and personal data | `.env` and `persona/persona.md` are git-ignored; `.env` is mode 600. Only the public-safe `persona-template.md` is committed. gitleaks runs in CI. |
+| Backups | Daily Mongo dumps on the Mac (`mongo-dump` service) only. No off-site backup out of the box, and no cloud credentials of any kind on the Mac or in CI; set up your own off-site backup if you want one. |
 | Sensitive identifiers | Every prompt (persona, memory agent, summariser, digest, refresh) forbids storing them and tells the model to redact. |
 | Spend | Separate OpenRouter keys for chat and digest, each with a monthly limit. The digest logs month-to-date spend. |
 

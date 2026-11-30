@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time (and safe to re-run) local setup on the Mac that hosts ALASKA:
 #   1. persona/persona.md from the template, if you don't have one yet
-#   2. .env and .env.backup, with every generated secret filled (generate_secrets.sh)
+#   2. .env, with every generated secret filled (generate_secrets.sh)
 #   3. UID, GID and ALASKA_DATA_ROOT_DIR in .env, if empty
 #   4. the data folders
 # Never overwrites anything that's already set or already exists.

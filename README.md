@@ -45,7 +45,6 @@ flowchart TB
         end
 
         DATA[("~/Alaska/Data<br/>mongo · notes · space<br/>librechat · backups/mongo")]
-        TM["ops/backup.sh<br/>(optional: restic → S3)"]
     end
 
     subgraph cloud["Outbound only"]
@@ -65,7 +64,6 @@ flowchart TB
     CTX --> METEO
     SCHED --> OR & METEO
     MONGO & MCP & SPACE & SCHED & DUMP --- DATA
-    DATA -.-> TM
 ```
 
 The same in plain text, for terminals:
@@ -85,7 +83,7 @@ Your MacBook (awake and logged in)
  │   ├─ scheduler    custom     — `now` every 10 min; nightly digest, catches up after sleep
  │   └─ mongo-dump   mongo      — daily dump into the data folder, keeps 14
  ├─ ~/Alaska/Data/{mongo,notes,space,librechat,backups/mongo}   data, outside git and iCloud
- ├─ backups: daily Mongo dumps on the Mac; restic → S3 off-site (optional, ops/backup.sh)
+ ├─ backups: daily Mongo dumps on the Mac (off-site backup is on you — not supported out of the box)
  └─ outbound only → OpenRouter, Keenable (search), Open-Meteo (weather)
 ```
 
@@ -153,7 +151,6 @@ sequenceDiagram
 ├── docker-compose.override.yml   # every ALASKA change: pins, ports, auth, networks, our services
 ├── librechat.yaml                # endpoints, agent spec, memory, summarisation, MCP, web search
 ├── .env.example                  # → .env (mode 600, never committed)
-├── .env.backup.example           # → .env.backup (restic password, kept out of LibreChat's env)
 ├── persona/
 │   ├── persona-template.md       # committed, public-safe template of the agent's instructions
 │   └── persona.md                # YOUR copy: git-ignored, private, read by the services
@@ -170,15 +167,12 @@ sequenceDiagram
 ├── docker/                       # one Dockerfile per image: notes-mcp, context-mcp,
 │                                 #   space-mcp, digest (also runs the scheduler)
 ├── mongo/init/                   # first-start Mongo users (least privilege per client)
-├── ops/                          # restore.md, backup.sh (optional off-site), healthchecks.md,
-│                                 #   tailscale-acl.hujson (optional), librechat-overrides/
+├── ops/                          # healthchecks.md, tailscale-acl.hujson (optional),
+│                                 #   librechat-overrides/
 │                                 #   (temporary iOS layout patch; TODO: LibreChat#4891)
-├── terraform/                    # S3 backup bucket
-│   └── bootstrap/                #   state bucket, lock table, CI OIDC role (scripts/bootstrap.sh)
-├── scripts/                      # setup.sh (one-time local setup), generate_secrets.sh,
-│                                 #   bootstrap.sh (optional, AWS)
+├── scripts/                      # setup.sh (one-time local setup), generate_secrets.sh
 ├── tests/                        # pytest, with fixture notes
-└── .github/workflows/            # ci.yml (secret scan), deploy-terraform.yml
+└── .github/workflows/            # ci.yml (secret scan)
 ```
 
 ---
@@ -217,7 +211,7 @@ month-to-date spend on every run.
   phone, signed in to the same account.
 - **Two OpenRouter API keys**, each with a monthly credit limit: one for LibreChat,
   one for the digest.
-- Optional: an AWS account (off-site backups), a Healthchecks.io account.
+- Optional: a Healthchecks.io account.
 
 ---
 
@@ -362,14 +356,8 @@ From a device that's not on your tailnet, the URL doesn't load.
   the Mac unless an external display is attached.
 - **Backups.** The `mongo-dump` service keeps daily database dumps in
   `~/Alaska/Data/backups/mongo`, but only on the Mac: they don't survive losing it.
-  For a copy off the Mac, set up restic to S3. It's optional, but it's the only
-  off-machine backup. With an AWS CLI session (`aws sso login`), run
-  `scripts/bootstrap.sh`, push to `main` (CI creates the bucket), then
-  `ops/backup.sh init && ops/backup.sh run`. There are no AWS keys to copy:
-  `ops/backup.sh` uses your SSO session's short-lived credentials, so run
-  `aws sso login` first whenever it says the session has expired. Store `RESTIC_PASSWORD` from
-  `.env.backup` in your password manager: without it the backup can't be read.
-  Nothing runs `ops/backup.sh run` automatically, so run it regularly (weekly, say).
+  Off-site backup isn't supported out of the box — if you want a copy off the
+  Mac, set it up yourself (e.g. restic to a cloud bucket of your choice).
 - Optional alerts: [`ops/healthchecks.md`](ops/healthchecks.md). On a laptop,
   only the digest check is useful.
 
@@ -562,8 +550,8 @@ rebuild the note from them.
    day's block from `inbox.md`.
 3. Run `docker compose run --rm digest refresh-memory`.
 4. Remember the backups. The daily Mongo dumps in `~/Alaska/Data/backups/mongo`
-   (14 kept, so gone after two weeks) and any off-site restic snapshots (about 90
-   days) still hold the old copies until they age out.
+   (14 kept, so gone after two weeks) and any off-site backups you've set up
+   yourself still hold the old copies until they age out.
 
 ### The inbox
 
@@ -632,7 +620,6 @@ All commands run in the repo folder.
 | Backfill old chats | `docker compose run --rm digest backfill --from D --to D` |
 | See or reset the space | `cat ~/Alaska/Data/space/state.json` · `tail ~/Alaska/Data/space/history.jsonl` · delete `state.json` and `docker compose restart space-mcp` to reset |
 | Mongo dumps | `ls ~/Alaska/Data/backups/mongo` (daily, newest 14 kept) |
-| Off-site backup (optional) | `ops/backup.sh run` · `snapshots` · `check` |
 | After editing `.env` / `librechat.yaml` | `docker compose restart api` |
 
 Every digest command is idempotent. A re-run overwrites that day's or week's file.
@@ -797,7 +784,6 @@ LibreChat's config schema changes quickly, so upgrades are deliberate:
 | Workflow | Trigger | Does |
 |---|---|---|
 | `ci.yml` | Push or PR to `main` | gitleaks secret scan. |
-| `deploy-terraform.yml` | Changes under `terraform/` | Secret scan. On a PR, `terraform plan` posted as a comment. On `main`, `terraform apply`. Uses OIDC (`AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` secrets, set by `scripts/bootstrap.sh`). |
 
 Nothing is deployed by CI: ALASKA runs on your Mac, which pulls `main` itself
 (see "Updating").
@@ -813,6 +799,6 @@ Nothing is deployed by CI: ALASKA runs on your Mac, which pulls `main` itself
 | 3 | Video in v1? | No. Planned for later; see [6. Later (optional): video](#6-later-optional-video). |
 | 4 | Memory write API? | LibreChat's REST API needs a logged-in JWT session, so a headless job would have to store your password and replay the login. So the job writes `memoryentries` directly, matching the v0.8.9 schema exactly, in one isolated function (`librechat/db.py:set_memory`, now also used for `now` and `space`) with a Mongo role limited to that collection. |
 | 5 | Summarisation settings? | Supported in v0.8.9 via the top-level `summarization` block (`trigger`, `retainRecent`, custom prompts). The old per-endpoint `summarize` key has been removed. No fallback needed. |
-| 6 | Backup tool | Daily Mongo dumps on the Mac (the `mongo-dump` service), plus restic to S3 (pinned Docker image) as the optional off-site layer. |
+| 6 | Backup tool | Daily Mongo dumps on the Mac (the `mongo-dump` service). No off-site backup out of the box — that's on each developer to set up themselves. |
 
 See [`CHANGELOG.md`](CHANGELOG.md) for every deviation from the spec.

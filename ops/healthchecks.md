@@ -21,8 +21,6 @@ Not recommended on a laptop:
 
 - **`ALASKA_HC_NOW_PING_URL`.** `now` runs every 10 minutes, so this would alert
   whenever the Mac sleeps.
-- **`ALASKA_HC_BACKUP_PING_URL`.** Only useful if you run `ops/backup.sh` on a
-  schedule yourself.
 
 ## Testing the alert
 

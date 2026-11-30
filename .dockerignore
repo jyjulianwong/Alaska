@@ -9,7 +9,6 @@
 .ruff_cache
 .coverage
 data/
-terraform/
 ops/
 tests/
 persona/

@@ -2,6 +2,48 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-11-30: removed AWS and off-site backup support
+
+Deviates from spec 12 (off-site backup to S3) and the owner's account-wide
+Terraform/OIDC convention. Off-site backup won't be supported out of the box
+for other developers running this repo — that's on them to set up themselves,
+so the codebase no longer carries AWS credentials, infrastructure or CI/CD for
+it. Removed: `terraform/` (S3 backup bucket) and `terraform/bootstrap` (state
+bucket, lock table, CI OIDC role), `scripts/bootstrap.sh`, `ops/backup.sh`,
+`ops/restore.md`, `.github/workflows/deploy-terraform.yml`, and
+`.env.backup`/`.env.backup.example` (the restic password file). Local backup is
+unchanged: the `mongo-dump` service's daily dumps plus Time Machine. Stripped
+the now-dead `RESTIC_PASSWORD` generation from `scripts/generate_secrets.sh`
+and the dead `ALASKA_HC_BACKUP_PING_URL` mention from `ops/healthchecks.md`,
+and updated README.md, ARCHITECTURE.md and CLAUDE.md to match. `docs/SPEC.md`
+is left as the original spec, unchanged.
+
+## 2026-11-30: switched to Enterprise SaaS (Plus Jakarta Sans)
+
+Owner wanted something more distinctive than Inter's body text without
+reaching for mono/cyberpunk territory again. Switched to ui-ux-pro-max's
+"Enterprise SaaS Mobile" pairing: Plus Jakarta Sans, single family, for both
+`fontFamily` and `displayFontFamily` — Inter stays only as the fallback.
+`monoFontFamily` is left unset this time (the pairing has no mono
+recommendation), so code blocks fall back to LibreChat's own bundled default
+rather than carrying over JetBrains Mono from the abandoned Web3/DeFi choice.
+Google Fonts `<link>` updated to Plus Jakarta Sans's `ital,wght` axis
+(400/500/600/700/800 upright + 400 italic). Verified live via the served
+`deployment-theme-boot` JSON, same as every round before.
+
+## 2026-11-30: Brutalist Raw didn't work out; switched to Web3/DeFi
+
+All-monospace body text (Brutalist Raw, below) didn't read well in practice —
+owner's call after trying it live. Switched to ui-ux-pro-max's "Web3/DeFi"
+pairing: Space Grotesk for headings only, body text reverted to Inter
+(LibreChat's own default — no font swap there at all this time), JetBrains
+Mono scoped to `monoFontFamily` (code blocks/data only, not every message).
+Google Fonts `<link>` in `ops/librechat-overrides/index.html` (and
+`scripts/patch_librechat_index.sh`'s injection) updated to fetch only Space
+Grotesk + JetBrains Mono — Inter needs no link, it's already bundled.
+Verified live via the served `deployment-theme-boot` JSON, same as every
+round before.
+
 ## 2026-11-30: swapped to "Brutalist Raw" (Space Mono, single-family)
 
 Owner's choice after reviewing more ui-ux-pro-max font pairings in the
