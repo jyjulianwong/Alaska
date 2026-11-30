@@ -52,9 +52,9 @@ grep -q "$MARKER" "$TMP_PATH" && die "$IMAGE's index.html already loads $MARKER"
 #      /font-family VALUES are NOT patched here — that's the real
 #      `interface.theme` key in librechat.yaml, which the server injects into
 #      whatever index.html it finds on disk at startup (ours included).
-#   4. Google Fonts <link>s for Space Mono. `interface.theme`'s
-#      fontFamily/displayFontFamily only set the CSS value; they can't load the
-#      font file, so the <link>s have to live here.
+#   4. A Google Fonts <link> for Plus Jakarta Sans. `interface.theme`'s
+#      fontFamily/displayFontFamily only set the CSS value; they can't load
+#      the font file, so the <link> has to live here.
 #   5. A <link> loading ops/librechat-overrides/alaska-glass.css: backdrop-blur
 #      on dialogs/menus, the one effect `interface.theme` has no token for
 #      (see that file's own header comment for why it's scoped the way it is).
@@ -62,7 +62,7 @@ sed 's#</head>#<!-- TODO: LibreChat\#4891 workaround (ALASKA). Remove once fixed
   "$TMP_PATH" \
   | perl -0777 -pe 's/(name="viewport"\s+content="[^"]*?)"/$1, viewport-fit=cover"/s unless /viewport-fit/' \
   | perl -0777 -pe 's#<meta\s+name="description"\s+content="[^"]*"\s*/>#<meta name="description" content="ALASKA — a personal assistant" />#s' \
-  | perl -0777 -pe 's#<title>[^<]*</title>#<title>ALASKA</title><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Mono:wght\@400;700&display=swap" />#s' \
+  | perl -0777 -pe 's#<title>[^<]*</title>#<title>ALASKA</title><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght\@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" />#s' \
   >"$OUT_PATH"
 rm -f "$TMP_PATH"
 
@@ -70,5 +70,5 @@ rm -f "$TMP_PATH"
 grep -q 'viewport-fit=cover' "$OUT_PATH" || die "couldn't add viewport-fit=cover to the viewport meta tag"
 grep -q '<title>ALASKA</title>' "$OUT_PATH" || die "couldn't set <title>ALASKA</title>"
 grep -q 'alaska-glass.css' "$OUT_PATH" || die "couldn't inject the alaska-glass.css <link> tag"
-grep -q 'fonts.googleapis.com/css2?family=Space+Mono' "$OUT_PATH" || die "couldn't inject the Google Fonts <link>"
+grep -q 'fonts.googleapis.com/css2?family=Plus+Jakarta+Sans' "$OUT_PATH" || die "couldn't inject the Google Fonts <link>"
 echo "wrote $OUT_PATH from $IMAGE"

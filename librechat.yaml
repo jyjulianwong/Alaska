@@ -89,17 +89,15 @@ interface:
         # feel. Control/field/button sizing is left untouched: those are
         # functional, not decorative (ux: touch-target-size, no regressions).
         appearance:
-          # Space Mono, single-family (ui-ux-pro-max "Brutalist Raw" pairing —
-          # stark/technical/all-mono). Loaded via a Google Fonts <link> in
-          # ops/librechat-overrides/index.html (interface.theme sets the CSS
-          # font-family value, but can't load a font file — same split as the
-          # blur in alaska-glass.css). Inter stays as the fallback so a slow/
-          # blocked font fetch never leaves blank text; weights 400/700 only
-          # (Space Mono has no others) — don't ask for 500/600 in the Google
-          # Fonts URL below, it'll silently fall back to 400.
-          fontFamily: "'Space Mono', Inter, sans-serif"
-          displayFontFamily: "'Space Mono', Inter, sans-serif"
-          monoFontFamily: "'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          # ui-ux-pro-max "Enterprise SaaS" pairing: Plus Jakarta Sans,
+          # single-family for both heading and body — rounder/friendlier than
+          # Inter, still built for long body text. Loaded via the Google
+          # Fonts <link> in ops/librechat-overrides/index.html (interface.theme
+          # only sets the CSS value, can't load the font file). monoFontFamily
+          # left unset — the pairing has no mono recommendation, so this falls
+          # back to LibreChat's own bundled default.
+          fontFamily: "'Plus Jakarta Sans', Inter, sans-serif"
+          displayFontFamily: "'Plus Jakarta Sans', Inter, sans-serif"
           radius2xl: "1.25rem"
           radius3xl: "1.75rem"
           surfaceRadius: "1.25rem"
@@ -159,9 +157,8 @@ interface:
           rgb-avatar-fill: "86 156 255"
           rgb-page-canvas: "243 246 249"
         appearance:
-          fontFamily: "'Space Mono', Inter, sans-serif"
-          displayFontFamily: "'Space Mono', Inter, sans-serif"
-          monoFontFamily: "'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          fontFamily: "'Plus Jakarta Sans', Inter, sans-serif"
+          displayFontFamily: "'Plus Jakarta Sans', Inter, sans-serif"
           radius2xl: "1.25rem"
           radius3xl: "1.75rem"
           surfaceRadius: "1.25rem"
