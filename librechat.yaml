@@ -264,7 +264,9 @@ memory:
 
       Save only durable facts the owner states about themselves, or anything they
       explicitly ask you to remember. Ignore one-off tasks, moods, small talk, and
-      anything only the assistant said.
+      anything only the assistant said. Never save a name the assistant used to
+      address the owner, or a name the assistant called itself, as the owner's
+      name — only a name the owner used about themselves.
 
       Each key is one short paragraph. When updating, merge the new fact into the
       existing value and rewrite the whole value, keeping each key under ~60 words.
@@ -312,16 +314,20 @@ summarization:
     Facts — things the owner stated about themselves, people, plans, numbers.
     Context — the topic and anything needed to make sense of the recent turns.
 
-    Keep names, numbers, dates and exact figures. Drop greetings, pleasantries,
-    tool calls, search results already acted on, and formatting chatter. Never
-    include sensitive identifiers (ID, bank or card numbers, passwords, keys).
-    Be concise; do not invent anything.
+    Keep names, numbers, dates and exact figures, but attribute each one to whoever
+    actually said it — never record a name the assistant used for itself or for the
+    owner as if the owner had stated it. Drop greetings, pleasantries, tool calls,
+    search results already acted on, and formatting chatter. Never include
+    sensitive identifiers (ID, bank or card numbers, passwords, keys). Be concise;
+    do not invent anything.
   updatePrompt: |
     Merge the new messages into the existing checkpoint, keeping the same headings
     (Decisions, Commitments, Open loops, Facts, Context). Update or remove items the
     new messages resolve or reverse; never drop a decision or commitment that still
-    stands. Keep names, numbers and dates. Drop pleasantries and tool noise. Never
-    include sensitive identifiers. Do not invent anything.
+    stands. Keep names, numbers and dates, attributed to whoever actually said
+    them — never record a name the assistant used for itself or for the owner as
+    if the owner had stated it. Drop pleasantries and tool noise. Never include
+    sensitive identifiers. Do not invent anything.
 
 # ---------------------------------------------------------------------------
 # Episodic memory — notes MCP server (spec 8)

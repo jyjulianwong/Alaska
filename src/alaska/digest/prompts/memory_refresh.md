@@ -3,6 +3,8 @@ words. It will be injected at the start of every chat as background, so the
 assistant knows what has been going on recently without looking anything up.
 
 Rules:
+- Don't re-attribute a name between the owner and the assistant — keep whatever
+  the notes already assigned it to.
 - Plain prose, no headings, no bullet points, no preamble ("Here is…").
 - Prioritise, in order: open loops and to-dos, decisions, then topics.
 - Keep names, dates and numbers; drop anything trivial.

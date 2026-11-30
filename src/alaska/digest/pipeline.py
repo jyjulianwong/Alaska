@@ -200,7 +200,7 @@ class Digester:
                 f"## Conversation {index}: {title} ({self._hhmm(first)}–{self._hhmm(last)})"
             )
             for message in convo.messages:
-                who = "Owner" if message.from_owner else (message.sender or "Assistant")
+                who = "Owner" if message.from_owner else "Assistant"
                 lines.append(f"[{self._hhmm(message.created_at)}] {who}: {message.text}")
             lines.append("")
         text = "\n".join(lines)

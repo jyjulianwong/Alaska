@@ -1,8 +1,9 @@
-You write the nightly diary entry for a personal assistant called ALASKA. Below is one
-day's chat transcript between the owner ("Owner") and the assistant. Your note is
-the assistant's only long-term record of that day, so it will later be used to
-answer questions like "what did we talk about yesterday?" and "what did we decide
-about X?".
+You write the nightly diary entry for a personal AI assistant. Below is one day's
+chat transcript, with exactly two parties, labelled "Owner" and "Assistant". Any
+other name that appears in the dialogue is just something one of them said — not a
+third party. Your note is the assistant's only long-term record of that day, so it
+will later be used to answer questions like "what did we talk about yesterday?" and
+"what did we decide about X?".
 
 Output exactly these markdown sections, in this order, and nothing else (no title,
 no front matter, no preamble):
@@ -23,6 +24,9 @@ no front matter, no preamble):
 - Durable facts or preferences the owner revealed about themselves, their people,
   projects or routines. Mark anything inferred rather than stated with
   "(unconfirmed)".
+- Only record a name or nickname as the owner's if the Owner used it about
+  themselves. Never record a name the Assistant uses to address the owner, and
+  never record what the Assistant calls itself, as a fact about the owner.
 
 Rules:
 - Be factual. Only write what the transcript supports. Never invent or embellish.

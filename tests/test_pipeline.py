@@ -79,6 +79,29 @@ def _digester(notes_dir: Path, store: FakeStore, llm: FakeLLM) -> Digester:
     )
 
 
+def test_render_transcript_uses_fixed_role_labels_not_in_dialogue_names(
+    notes_dir: Path,
+) -> None:
+    # Regression for the digest conflating the owner's own name with a name the
+    # persona gave the assistant: the speaker label must never come from LibreChat's
+    # agent display name (here "Chloe"), only from who actually sent the message.
+    convo = Conversation(
+        "c1",
+        "Intro",
+        [
+            Message(datetime(2026, 11, 26, 18, 5), True, "User", "Hi, I'm Miyuki."),
+            Message(datetime(2026, 11, 26, 18, 6), False, "Chloe", "Hi Miyuki, I'm Chloe."),
+        ],
+    )
+    store, llm = FakeStore([convo]), FakeLLM()
+    _digester(notes_dir, store, llm).daily(date(2026, 11, 26))
+
+    transcript = llm.calls[0][1]
+    assert "[18:05] Owner: Hi, I'm Miyuki." in transcript
+    assert "[18:06] Assistant: Hi Miyuki, I'm Chloe." in transcript
+    assert "Chloe:" not in transcript  # "Chloe" only ever appears inside the dialogue
+
+
 def test_daily_writes_note_with_front_matter_and_inbox(notes_dir: Path) -> None:
     store, llm = FakeStore([_convo()]), FakeLLM()
     path = _digester(notes_dir, store, llm).daily(date(2026, 11, 26))
@@ -91,7 +114,7 @@ def test_daily_writes_note_with_front_matter_and_inbox(notes_dir: Path) -> None:
     transcript = llm.calls[0][1]
     assert "## Conversation 1: Birthday (18:05–18:06)" in transcript
     assert "[18:05] Owner: Pottery for Sam?" in transcript
-    assert "[18:06] ALASKA: Fine. Book it." in transcript
+    assert "[18:06] Assistant: Fine. Book it." in transcript
 
     inbox = (notes_dir / "inbox.md").read_text()
     assert "## 2026-11-26\n- Sam is the owner's sister. (unconfirmed)" in inbox

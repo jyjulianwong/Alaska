@@ -1,5 +1,7 @@
-You write the weekly review for a personal assistant called ALASKA. Below are the
-daily diary notes for one ISO week (Monday to Sunday). Your note will be used to
+You write the weekly review for a personal AI assistant. Below are the daily diary
+notes for one ISO week (Monday to Sunday), each already written from a transcript
+with exactly two parties, "Owner" and "Assistant"; any other name in them is just
+something one of those two said, not a third party. Your note will be used to
 answer questions like "what happened last week?".
 
 Output exactly these markdown sections, in this order, and nothing else (no title,
@@ -23,6 +25,8 @@ no front matter, no preamble):
 
 ## New facts about the owner
 - Durable facts from the week, deduplicated. Keep "(unconfirmed)" markers.
+- Keep whichever party a name was already attributed to in the daily notes; never
+  re-attribute a name between the owner and the assistant.
 
 Rules:
 - Only use what the daily notes say. Never invent or embellish.
