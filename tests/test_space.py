@@ -166,8 +166,9 @@ def test_store_memory_value(tmp_path: Path) -> None:
     snap = store.update(["self.mood = cross"], [], "kettle broke", "assistant")
     value = store.memory_value(snap)
     assert value.startswith(
-        "Your space right now (last change Fri 27 Nov 14:05 by assistant: kettle broke):\n"
+        "Your space right now (last change Fri 27 Nov 14:05 by assistant: kettle broke):\n```yaml\n"
     )
+    assert value.endswith("```")
     assert "  mood: cross" in value
 
 

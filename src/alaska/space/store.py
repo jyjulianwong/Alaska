@@ -79,7 +79,7 @@ class SpaceStore:
                 f"Your space right now (last change {stamp} by {snapshot.last_by}: "
                 f"{snapshot.last_reason}):"
             )
-        return f"{header}\n{render(snapshot.space)}"
+        return f"{header}\n```yaml\n{render(snapshot.space)}\n```"
 
     # ----------------------------------------------------------------- writes
 
