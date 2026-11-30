@@ -64,6 +64,11 @@ packages = ["src/alaska"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Vendored third-party skills (`.claude/skills/<name>`, copied verbatim from the
+# owner's other repos — see e.g. CHANGELOG.md 2026-11-29 for ui-ux-pro-max) are
+# not ALASKA's own code; linting/reformatting them would just diverge this copy
+# from the source and make future re-copies noisy.
+extend-exclude = [".claude/skills"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM"]

@@ -2,6 +2,153 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-11-30: swapped to "Brutalist Raw" (Space Mono, single-family)
+
+Owner's choice after reviewing more ui-ux-pro-max font pairings in the
+cyberpunk/HUD family. `interface.theme` `appearance.fontFamily`/
+`displayFontFamily`/`monoFontFamily` (dark and light) now all set to Space
+Mono — a deliberately all-monospace, single-family look (the pairing's own
+notes: weights 400/700 only, no 500/600 — Google Fonts would silently fall
+back to 400 for those, so the `<link>` only requests what exists).
+`ops/librechat-overrides/index.html`'s Google Fonts `<link>` and
+`scripts/patch_librechat_index.sh`'s injection both updated to match (same
+preconnect + stylesheet pattern as the DM Sans/Space Grotesk link it
+replaces). Verified live via the served `deployment-theme-boot` JSON, same as
+before.
+
+## 2026-11-30: a font pairing, and a full (not just large) shadow scale
+
+The theme still looked close to stock after the previous entry (below): the
+shadow/radius/glass work only touches dialogs, menus and a few large-surface
+tokens, none of which are visible on the plain idle welcome screen — and
+nothing had touched typography, still Inter everywhere.
+
+- **Font**: `interface.theme` `appearance.fontFamily`/`displayFontFamily` set
+  to DM Sans (body) / Space Grotesk (headings, dialog titles) — ui-ux-pro-max's
+  "Tech Startup" pairing (AI products/SaaS/developer tools). The theme key only
+  sets the CSS value; it can't load a font file, so
+  `ops/librechat-overrides/index.html` gets two Google Fonts `<link>`s
+  (preconnect + stylesheet, `display=swap`), re-added by
+  `scripts/patch_librechat_index.sh` on every regeneration. Inter stays the
+  fallback in both font-family values, so a blocked/slow font fetch never
+  leaves blank text.
+- **Shadows**: added `shadow2xs`/`shadowXs`/`shadowSm`/`shadowMd` (previously
+  only `shadowLg` and up were set) — `shadowSm`/`shadowMd` are what the
+  composer and buttons actually use, so this is what makes the always-visible
+  chrome (not just dialogs/menus) read as ice-tinted instead of stock
+  LibreChat's flat `#0000001a`.
+- Caught mid-check: `docker compose up -d api` had silently no-op'd on the
+  previous round of librechat.yaml/index.html edits — Compose only recreates a
+  container when its own config (image/env/volume *list*) changes, not when a
+  bind-mounted file's *contents* change, so the running process kept serving
+  the old file. `docker compose restart api` is what actually reloads it; `up
+  -d` only catches a changed mount list (new volume lines), not an edited file
+  behind an existing one. Re-verified past "the compose command ran" this
+  time: curled for the actual `fontFamily`/`shadowSm` values in the served
+  `deployment-theme-boot` JSON.
+
+## 2026-11-30: shadows, radii and glass accents via `interface.theme` + one scoped CSS patch
+
+Extended the theme with `appearance` (deeper/softer shadows, larger
+surface/menu/dialog radii — both through `interface.theme`, same mechanism as
+the colors below) and backdrop-blur glass on dialogs/menus specifically
+(`ops/librechat-overrides/alaska-glass.css`, loaded the same way as
+`alaska-mobile.js`).
+
+- Checked `librechat-data-provider`'s `IThemeAppearance` for a blur/
+  backdrop-filter token first — there isn't one — before reaching for a CSS
+  patch, so this isn't a repeat of the `customCSS` mistake below: the patch
+  covers a real gap in the schema, not a guess at an unverified config key.
+- Scoped to `.bg-surface-dialog`/`.bg-surface-menu` only (not the sidebar or
+  composer): ui-ux-pro-max's `blur-purpose` guideline is that blur should
+  signal dismissible content above the page, not decorate persistent chrome.
+  Both are the same stable `bg-surface-*` utility classes Tailwind compiles
+  from the theme's own color tokens, not internal/hashed ones.
+  `@supports` guards the blur so an unsupported browser gets the plain solid
+  `interface.theme` colors instead of a half-transparent flat tint.
+- Verified past "the config loaded": curled the running container for the
+  `appearance` block inside the served `deployment-theme-boot` script, and
+  for the `alaska-glass.css` `<link>` and the file itself (200).
+
+## 2026-11-30: the theme is `interface.theme`, not `interface.customCSS` (and not a file patch either)
+
+The theme added 2026-11-29 (below) didn't show up after a restart. Cause:
+`interface.customCSS` is not a config key this pinned version reads — grepping
+the built image's `/app/api` and `/app/client/dist` for `customCSS` returns
+nothing. The startup log's "Custom config file loaded" just echoes whatever
+YAML it's given; it doesn't mean the key does anything.
+
+First fix attempt moved the CSS into a `ops/librechat-overrides/alaska-theme.css`
+file, loaded via a `<link>` patched into `index.html` — the same override
+pattern as `alaska-mobile.js`. That worked, but it was still a patch: hand-set
+internal `--gray-*`/`--accent-primary` CSS variables, one `.dark`/`html`
+override block per mode, no schema. Reading `@librechat/api`'s
+`html/theme.ts` (`createDeploymentThemeShell`, `injectDeploymentThemeBoot`)
+and `librechat-data-provider`'s `themes/types.ts` (`ThemeDefinition`,
+`IThemeRGB`) in the pinned image found the real mechanism: **`interface.theme`
+in `librechat.yaml`** is a versioned, typed theme the server itself injects as
+a `<script id="deployment-theme-boot">` block into whichever `index.html` it
+reads off disk at startup (ours included — so this composes cleanly with the
+existing ALASKA override, no extra patching needed). Switched to it:
+
+- `ops/librechat-overrides/alaska-theme.css` deleted; its `<link>` removed from
+  `index.html` and from `scripts/patch_librechat_index.sh`'s injection step
+  (title/meta description stay patched there — there's no config key for
+  those, confirmed by grep of `api/server/index.js`). The compose mount for
+  the CSS file is removed from `docker-compose.override.yml`.
+- `librechat.yaml` `interface.theme` now holds an inline `ThemeDefinition`
+  (`version: 1`, `modes.dark`/`modes.light`, `rgb-*` keys from `IThemeRGB`) —
+  the same ice-blue-on-cool-slate palette, through the supported token names
+  instead of raw internals. Omitted keys fall back to LibreChat's bundled
+  defaults by design (per the schema's own doc comment), so this doesn't need
+  to be exhaustive.
+- Verified past "the YAML loaded without error": curled the running
+  container for the actual `<script id="deployment-theme-boot">` tag in the
+  served page and confirmed it carries our `colors`.
+- Lesson for next time editing `librechat.yaml`: a key loading without an
+  error is not evidence it's a supported key in this version, and the first
+  working fix isn't necessarily the right one either — worth checking the
+  pinned image's own source (`node_modules/librechat-data-provider`,
+  `node_modules/@librechat/api`) for a real config path before settling for a
+  file-override patch. CLAUDE.md's "verify librechat.yaml keys against the
+  docs" applies here too; the docs for `interface.theme` are thin (as of
+  Nov 2026, mostly on LibreChat's `canary` branch), but the pinned image's own
+  code is authoritative for what v0.8.9 actually does.
+
+## 2026-11-29: ALASKA branding and a custom theme
+
+The UI was stock LibreChat purple with the stock name. Now it's branded: the
+"ice" icon, and a cool-slate dark theme over LibreChat's own CSS custom
+properties (see 2026-11-30 above for where the CSS actually lives).
+
+- `APP_TITLE=ALASKA` in `.env`/`.env.example` — browser tab, PWA home-screen
+  name (via `/api/config`'s `appTitle`), and email "from" names.
+- `librechat.yaml` `interface.customWelcome` changed to "What's happening?"
+  (was a placeholder line).
+- Theme: retints LibreChat's `--gray-*` scale to a cool slate-blue ramp and
+  `--accent-primary`/`--brand-purple`/`--avatar-fill`/`--theme-welcome-backdrop`
+  to ice blue, chosen with the `ui-ux-pro-max` skill (now vendored at
+  `.claude/skills/ui-ux-pro-max`, copied from the owner's other repos) and
+  verified against the compiled stylesheet pulled out of the running
+  container. Re-verify the variable names after a LibreChat upgrade.
+- Favicon/PWA icons (`favicon-16x16`, `favicon-32x32`,
+  `apple-touch-icon-180x180`, `icon-192x192`, `maskable-icon`) regenerated from
+  the owner's `Ice_JE4_BE6.png` and `ops/librechat-overrides/manifest.webmanifest`
+  added (name/short_name/theme/background color), both bind-mounted over the
+  pinned image's `/app/client/dist` — same override pattern as the existing
+  `index.html`/`alaska-mobile.js` mounts (spec/TODO.md "LibreChat#4891"), and
+  likewise unaffected by the hashed-bundle problem since these file names are
+  stable across versions. `scripts/patch_librechat_index.sh` also now sets
+  `<title>`/meta description on every regeneration, so an upgrade doesn't
+  silently revert them.
+- Not done: the "Contact: Miyuki" line under the ALASKA title on the welcome
+  screen is computed server-side from the agent's *owner* user account's
+  display name (`attachOwnerContacts`/`ownerContact.js`), not a stored agent
+  field — an earlier mongosh edit to the agent's `owner_contact` field was a
+  no-op (confirmed, then reverted). Changing it means renaming the account
+  itself (Settings → Personalization), which is outside the narrow Mongo edit
+  authorized this session.
+
 ## 2026-11-28: chat titles start with the date
 
 Chat titles now start with the day the chat began: "2026-11-27: Trains to Edale".

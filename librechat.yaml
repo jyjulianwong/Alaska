@@ -11,12 +11,176 @@ version: 1.3.19
 cache: true
 
 interface:
-  customWelcome: "Oh. It's you. What do you want?"
+  customWelcome: "What's happening?"
   # Kept on so the owner can open the Agent Builder (setup part 3) and edit
   # memories; the ALASKA model spec below is still what every new chat opens with.
   agents: true
   modelSelect: true
   temporaryChat: true
+  # ALASKA theme: the real, versioned mechanism (`interface.theme`, a
+  # `ThemeDefinition`), not `interface.customCSS` — that key doesn't exist in
+  # this version (see CHANGELOG.md 2026-11-30). Schema:
+  # node_modules/librechat-data-provider/src/themes/types.ts inside the
+  # pinned image (ThemeDefinition / IThemeRGB) — re-read it after an upgrade,
+  # since omitted keys fall back to LibreChat's bundled defaults by design.
+  # Ice blue over a cool slate-blue surface ramp, picked with the
+  # ui-ux-pro-max skill (`.claude/skills/ui-ux-pro-max`).
+  theme:
+    version: 1
+    name: "alaska"
+    modes:
+      dark:
+        colors:
+          rgb-text-primary: "230 236 242"
+          rgb-text-secondary: "188 199 210"
+          rgb-text-secondary-alt: "148 162 178"
+          rgb-text-tertiary: "148 162 178"
+          rgb-text-muted: "148 162 178"
+          rgb-link: "56 189 248"
+          rgb-link-hover: "125 211 252"
+          rgb-accent-primary: "56 189 248"
+          rgb-accent-primary-hover: "125 211 252"
+          rgb-focus-outline: "125 211 252"
+          rgb-ring-primary: "100 115 133"
+          rgb-header-primary: "30 38 50"
+          rgb-header-hover: "46 56 71"
+          rgb-header-button-hover: "46 56 71"
+          rgb-surface-primary: "9 13 19"
+          rgb-surface-primary-alt: "20 27 37"
+          rgb-surface-primary-contrast: "20 27 37"
+          rgb-surface-secondary: "30 38 50"
+          rgb-surface-secondary-alt: "30 38 50"
+          rgb-surface-tertiary: "46 56 71"
+          rgb-surface-tertiary-alt: "46 56 71"
+          rgb-surface-chat: "46 56 71"
+          rgb-surface-hover: "58 70 86"
+          rgb-surface-hover-alt: "70 83 100"
+          rgb-surface-pressed: "58 70 86"
+          rgb-surface-composer-hover: "58 70 86"
+          rgb-surface-active: "100 115 133"
+          rgb-surface-active-alt: "70 83 100"
+          rgb-surface-canvas: "20 27 37"
+          rgb-surface-sidebar: "20 27 37"
+          rgb-surface-composer: "46 56 71"
+          rgb-surface-search: "30 38 50"
+          rgb-surface-card: "30 38 50"
+          rgb-surface-card-hover: "46 56 71"
+          rgb-surface-nav-hover: "70 83 100"
+          rgb-surface-nav-selected: "70 83 100"
+          rgb-surface-tab-selected: "46 56 71"
+          rgb-surface-menu: "20 27 37"
+          rgb-surface-popover: "9 13 19"
+          rgb-surface-dialog: "14 19 27"
+          rgb-border-light: "30 38 50"
+          rgb-border-medium: "58 70 86"
+          rgb-border-medium-alt: "58 70 86"
+          rgb-border-heavy: "100 115 133"
+          rgb-border-xheavy: "148 162 178"
+          rgb-border-menu: "30 38 50"
+          rgb-border-control: "30 38 50"
+          rgb-brand-purple: "56 189 248"
+          rgb-avatar-fill: "86 156 255"
+          rgb-avatar-placeholder: "46 56 71"
+          rgb-page-canvas: "20 27 37"
+          rgb-scrollbar-thumb: "255 255 255"
+        # Deeper, softer elevation than the bundled defaults (more diffuse at
+        # higher levels — ui-ux-pro-max's elevation-consistent guideline) and
+        # slightly larger surface/menu/dialog radii for a softer "glass card"
+        # feel. Control/field/button sizing is left untouched: those are
+        # functional, not decorative (ux: touch-target-size, no regressions).
+        appearance:
+          # Space Mono, single-family (ui-ux-pro-max "Brutalist Raw" pairing —
+          # stark/technical/all-mono). Loaded via a Google Fonts <link> in
+          # ops/librechat-overrides/index.html (interface.theme sets the CSS
+          # font-family value, but can't load a font file — same split as the
+          # blur in alaska-glass.css). Inter stays as the fallback so a slow/
+          # blocked font fetch never leaves blank text; weights 400/700 only
+          # (Space Mono has no others) — don't ask for 500/600 in the Google
+          # Fonts URL below, it'll silently fall back to 400.
+          fontFamily: "'Space Mono', Inter, sans-serif"
+          displayFontFamily: "'Space Mono', Inter, sans-serif"
+          monoFontFamily: "'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          radius2xl: "1.25rem"
+          radius3xl: "1.75rem"
+          surfaceRadius: "1.25rem"
+          largeSurfaceRadius: "1.75rem"
+          menuRadius: "0.85rem"
+          menuPanelRadius: "0.85rem"
+          popoverRadius: "1rem"
+          compactPanelRadius: "0.65rem"
+          # Full elevation scale, not just the large end — shadowSm/Md are what
+          # the composer and buttons actually use, so those are what make the
+          # always-visible chrome (not just dialogs/menus) read as "ALASKA" and
+          # not stock LibreChat's flat #0000001a.
+          shadow2xs: "0 1px rgb(2 6 12 / 0.3)"
+          shadowXs: "0 1px 2px rgb(2 6 12 / 0.35)"
+          shadowSm: "0 2px 6px -1px rgb(2 6 12 / 0.4), 0 1px 3px -1px rgb(2 6 12 / 0.35)"
+          shadowMd: "0 6px 14px -3px rgb(2 6 12 / 0.45), 0 3px 6px -3px rgb(2 6 12 / 0.4)"
+          shadowLg: "0 12px 24px -6px rgb(2 6 12 / 0.45), 0 4px 8px -4px rgb(2 6 12 / 0.4)"
+          shadowXl: "0 24px 48px -12px rgb(2 6 12 / 0.55), 0 8px 16px -8px rgb(2 6 12 / 0.45)"
+          shadow2xl: "0 32px 64px -16px rgb(2 6 12 / 0.65)"
+          menuShadow: "0 16px 32px -8px rgb(2 6 12 / 0.5), 0 4px 10px -4px rgb(2 6 12 / 0.4)"
+          tooltipShadow: "0 4px 12px 0 rgb(2 6 12 / 0.5)"
+          elevationSurface: "0 16px 32px -8px rgb(2 6 12 / 0.5), 0 4px 10px -4px rgb(2 6 12 / 0.4)"
+          elevationDrag: "0 20px 40px rgb(2 6 12 / 0.5)"
+      light:
+        colors:
+          rgb-text-primary: "14 19 27"
+          rgb-text-secondary: "46 56 71"
+          rgb-text-secondary-alt: "70 83 100"
+          rgb-text-tertiary: "70 83 100"
+          rgb-link: "2 132 199"
+          rgb-link-hover: "3 105 161"
+          rgb-accent-primary: "2 132 199"
+          rgb-accent-primary-hover: "3 105 161"
+          rgb-surface-primary: "255 255 255"
+          rgb-surface-primary-alt: "243 246 249"
+          rgb-surface-secondary: "243 246 249"
+          rgb-surface-secondary-alt: "230 236 242"
+          rgb-surface-tertiary: "230 236 242"
+          rgb-surface-chat: "255 255 255"
+          rgb-surface-hover: "230 236 242"
+          rgb-surface-hover-alt: "214 222 230"
+          rgb-surface-active: "214 222 230"
+          rgb-surface-active-alt: "214 222 230"
+          rgb-surface-canvas: "243 246 249"
+          rgb-surface-sidebar: "243 246 249"
+          rgb-surface-composer: "255 255 255"
+          rgb-surface-card: "243 246 249"
+          rgb-surface-card-hover: "230 236 242"
+          rgb-surface-menu: "255 255 255"
+          rgb-surface-popover: "255 255 255"
+          rgb-surface-dialog: "255 255 255"
+          rgb-border-light: "214 222 230"
+          rgb-border-medium: "188 199 210"
+          rgb-border-heavy: "148 162 178"
+          rgb-border-control: "214 222 230"
+          rgb-brand-purple: "2 132 199"
+          rgb-avatar-fill: "86 156 255"
+          rgb-page-canvas: "243 246 249"
+        appearance:
+          fontFamily: "'Space Mono', Inter, sans-serif"
+          displayFontFamily: "'Space Mono', Inter, sans-serif"
+          monoFontFamily: "'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          radius2xl: "1.25rem"
+          radius3xl: "1.75rem"
+          surfaceRadius: "1.25rem"
+          largeSurfaceRadius: "1.75rem"
+          menuRadius: "0.85rem"
+          menuPanelRadius: "0.85rem"
+          popoverRadius: "1rem"
+          compactPanelRadius: "0.65rem"
+          shadow2xs: "0 1px rgb(30 41 59 / 0.06)"
+          shadowXs: "0 1px 2px rgb(30 41 59 / 0.08)"
+          shadowSm: "0 2px 6px -1px rgb(30 41 59 / 0.1), 0 1px 3px -1px rgb(30 41 59 / 0.08)"
+          shadowMd: "0 6px 14px -3px rgb(30 41 59 / 0.12), 0 3px 6px -3px rgb(30 41 59 / 0.1)"
+          shadowLg: "0 12px 24px -6px rgb(30 41 59 / 0.12), 0 4px 8px -4px rgb(30 41 59 / 0.1)"
+          shadowXl: "0 24px 48px -12px rgb(30 41 59 / 0.16), 0 8px 16px -8px rgb(30 41 59 / 0.12)"
+          shadow2xl: "0 32px 64px -16px rgb(30 41 59 / 0.2)"
+          menuShadow: "0 16px 32px -8px rgb(30 41 59 / 0.14), 0 4px 10px -4px rgb(30 41 59 / 0.1)"
+          tooltipShadow: "0 4px 12px 0 rgb(30 41 59 / 0.18)"
+          elevationSurface: "0 16px 32px -8px rgb(30 41 59 / 0.14), 0 4px 10px -4px rgb(30 41 59 / 0.1)"
+          elevationDrag: "0 20px 40px rgb(30 41 59 / 0.18)"
 
 registration:
   socialLogins: []

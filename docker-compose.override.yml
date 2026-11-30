@@ -81,6 +81,16 @@ services:
       # scripts/patch_librechat_index.sh: re-run it after every upgrade.
       - ./ops/librechat-overrides/index.html:/app/client/dist/index.html:ro
       - ./ops/librechat-overrides/alaska-mobile.js:/app/client/dist/alaska/alaska-mobile.js:ro
+      - ./ops/librechat-overrides/alaska-glass.css:/app/client/dist/alaska/alaska-glass.css:ro
+      # ALASKA branding: PWA name (manifest) and favicon/home-screen icons. These
+      # file names are stable across LibreChat versions (unlike the hashed JS
+      # bundles), so they don't need scripts/patch_librechat_index.sh's treatment.
+      - ./ops/librechat-overrides/manifest.webmanifest:/app/client/dist/manifest.webmanifest:ro
+      - ./ops/librechat-overrides/assets/favicon-16x16.png:/app/client/dist/assets/favicon-16x16.png:ro
+      - ./ops/librechat-overrides/assets/favicon-32x32.png:/app/client/dist/assets/favicon-32x32.png:ro
+      - ./ops/librechat-overrides/assets/apple-touch-icon-180x180.png:/app/client/dist/assets/apple-touch-icon-180x180.png:ro
+      - ./ops/librechat-overrides/assets/icon-192x192.png:/app/client/dist/assets/icon-192x192.png:ro
+      - ./ops/librechat-overrides/assets/maskable-icon.png:/app/client/dist/assets/maskable-icon.png:ro
     networks: [internal, egress]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health >/dev/null 2>&1 || exit 1"]
