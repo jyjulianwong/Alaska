@@ -1,0 +1,57 @@
+name: Pages (main Branch)
+
+# Publish the landing page whenever there are new commits on main that touch it.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+
+# Security: Restrict permissions for CI jobs.
+permissions:
+  contents: read
+
+jobs:
+  scan-vulnerabilities:
+    name: Scan Vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Upload the static landing page as an artifact. No build step: site/ is
+  # plain hand-written HTML/CSS, unlike the mkdocs-built docs sites in this
+  # account's other repos.
+  build:
+    needs: scan-vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+  # Deploy the artifact to GitHub Pages.
+  # This is a separate job so that only actions/deploy-pages has the necessary permissions.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

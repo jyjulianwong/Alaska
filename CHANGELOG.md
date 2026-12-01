@@ -2,6 +2,22 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-12-01: added a public GitHub Pages landing page
+
+Not a deviation from `docs/SPEC.md` (the spec covers the running assistant,
+which stays Tailscale-only; this is a static marketing page about the
+project, not a way to reach it). Added `site/` — a hand-written, dependency-free
+HTML/CSS single page (no build step, no JS framework), using ui-ux-pro-max's
+"Developer Tool / IDE" palette and "Developer Mono" (JetBrains Mono /
+IBM Plex Sans) type pairing — introduces ALASKA product-wise (persona,
+editable memory, recall, space) and architecture-wise (Docker Compose on the
+owner's own Mac, Tailscale-only, nothing public). Deployed by
+`.github/workflows/pages.yml`, matching this account's current GitHub Pages
+convention (`actions/upload-pages-artifact` + `actions/deploy-pages`, as in
+`LasagnaStack`/`Turtle-Quant-1`) rather than the older `peaceiris/actions-gh-pages`
+branch-push mechanism used in `Market-Regime-Detector`'s client. No `mkdocs`
+build step, since `site/` is already static HTML.
+
 ## 2026-11-30: removed AWS and off-site backup support
 
 Deviates from spec 12 (off-site backup to S3) and the owner's account-wide

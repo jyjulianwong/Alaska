@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ALASKA</title>
+    <meta
+      name="description"
+      content="ALASKA is a single-user, self-hosted personal assistant: a persona, editable memory, and daily recall, running on your own machine and reachable only over your Tailscale tailnet."
+    />
+    <link rel="icon" type="image/png" href="assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <img src="assets/favicon.png" alt="" />
+          ALASKA
+        </div>
+        <nav>
+          <a href="https://github.com/jyjulianwong/Alaska">Source</a>
+          <a href="https://github.com/jyjulianwong/Alaska/blob/main/README.md">README</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <div class="badges">
+            <span class="badge">Self-hosted</span>
+            <span class="badge">Tailscale-only</span>
+            <span class="badge">Single-user</span>
+            <span class="badge">Nothing public</span>
+          </div>
+          <h1>ALASKA</h1>
+          <p class="backronym">
+            <b>A</b>wkward, <b>L</b>azy, <b>A</b>ntisocial, <b>S</b>uspicious,
+            <b>K</b>inda-meh <b>A</b>ssistant
+          </p>
+          <p class="lead">
+            A personal assistant that feels like texting one consistent character: a
+            fixed persona, long-term memory you can edit, recall of yesterday and last
+            week, and a home of its own that changes as you chat. It runs in Docker on
+            your own machine and is reachable from your phone only over your Tailscale
+            tailnet &mdash; never the public internet.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="https://github.com/jyjulianwong/Alaska">
+              View on GitHub
+            </a>
+            <a
+              class="btn btn-secondary"
+              href="https://github.com/jyjulianwong/Alaska/blob/main/docs/SPEC.md"
+            >
+              Read the spec
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section id="product">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="eyebrow">What it feels like</span>
+            <h2>One consistent character, not a blank prompt box</h2>
+            <p>
+              Mostly configuration on top of <a href="https://www.librechat.ai">LibreChat</a>
+              and <a href="https://openrouter.ai">OpenRouter</a> &mdash; the custom code is
+              deliberately small.
+            </p>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path
+                    d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5v-8Z"
+                  />
+                </svg>
+              </div>
+              <h3>A fixed persona</h3>
+              <p>One character, consistently &mdash; not a different assistant every chat.</p>
+            </div>
+            <div class="card">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M12 3a4 4 0 0 0-4 4v1.2A4.5 4.5 0 0 0 4 12.5 4.5 4.5 0 0 0 8.5 17H9" />
+                  <path d="M12 3a4 4 0 0 1 4 4v1.2a4.5 4.5 0 0 1 4 4.3 4.5 4.5 0 0 1-4.5 4.5H15" />
+                  <path d="M12 3v18" />
+                </svg>
+              </div>
+              <h3>Memory you can edit</h3>
+              <p>Profile, preferences, people and projects &mdash; readable and editable, never a black box.</p>
+            </div>
+            <div class="card">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3.5 2" />
+                </svg>
+              </div>
+              <h3>Daily and weekly recall</h3>
+              <p>A nightly digest keeps a short summary of yesterday and this week, written to a diary of notes.</p>
+            </div>
+            <div class="card">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="M20 20l-3.8-3.8" />
+                </svg>
+              </div>
+              <h3>Web search &amp; images</h3>
+              <p>Looks things up and reads what you show it, in the same conversation as everything else.</p>
+            </div>
+            <div class="card">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="12" cy="12" r="4.2" />
+                  <path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+                </svg>
+              </div>
+              <h3>Knows the time &amp; weather</h3>
+              <p>Local date, time and weather at home, kept current in the background &mdash; never guessed.</p>
+            </div>
+            <div class="card">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M4 11.5 12 4l8 7.5" />
+                  <path d="M6 10v8.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V10" />
+                </svg>
+              </div>
+              <h3>A space of its own</h3>
+              <p>Surroundings and state that persist and change as you chat &mdash; schemaless, any attribute.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="eyebrow">How it runs</span>
+            <h2>Your own machine, your own tailnet, nothing public</h2>
+            <p>
+              Custom code is limited to three small MCP servers, a nightly digest job,
+              and backup scripts &mdash; everything else is LibreChat configuration.
+            </p>
+          </div>
+
+          <div class="diagram">
+            <div class="diagram-box">
+              <h4>Your phone</h4>
+              <ul>
+                <li>Tailscale app (PWA)</li>
+                <li>WireGuard tunnel only</li>
+              </ul>
+            </div>
+            <div class="arrow">&rarr;</div>
+            <div class="diagram-box host">
+              <h4>Your Mac &middot; Docker Compose</h4>
+              <ul>
+                <li>LibreChat &mdash; chat, agent, memory</li>
+                <li>MongoDB</li>
+                <li>3 custom MCP servers &mdash; notes &middot; time/weather &middot; space</li>
+                <li>Scheduler &mdash; nightly digest, catches up after sleep</li>
+                <li>Daily backups, kept 14 days</li>
+              </ul>
+            </div>
+            <div class="arrow">&rarr;</div>
+            <div class="diagram-box">
+              <h4>Outbound only</h4>
+              <ul>
+                <li>OpenRouter &mdash; models</li>
+                <li>Web search</li>
+                <li>Weather</li>
+              </ul>
+            </div>
+          </div>
+
+          <p class="diagram-note">
+            While the Mac is asleep, shut, or off, nothing runs. There is no server to
+            attack because there is no public endpoint &mdash; <code>tailscale serve</code>
+            exposes LibreChat only inside the tailnet.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span>ALASKA &mdash; a personal project, built for one person: its owner.</span>
+        <nav>
+          <a href="https://github.com/jyjulianwong/Alaska">GitHub</a>
+          <a href="https://github.com/jyjulianwong/Alaska/blob/main/ARCHITECTURE.md">Architecture</a>
+          <a href="https://github.com/jyjulianwong/Alaska/blob/main/CHANGELOG.md">Changelog</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
