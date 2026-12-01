@@ -39,3 +39,10 @@
 .bg-surface-menu {
   border: 1px solid rgb(var(--border-light) / 0.8);
 }
+
+/* Digits render at a fixed, equal-width advance (Plus Jakarta Sans's own
+ * tabular-figures feature) so numbers align in columns; letters are
+ * untouched — this isn't a font swap. */
+body {
+  font-variant-numeric: tabular-nums;
+}
