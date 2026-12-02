@@ -16,7 +16,15 @@ owner's own Mac, Tailscale-only, nothing public). Deployed by
 convention (`actions/upload-pages-artifact` + `actions/deploy-pages`, as in
 `LasagnaStack`/`Turtle-Quant-1`) rather than the older `peaceiris/actions-gh-pages`
 branch-push mechanism used in `Market-Regime-Detector`'s client. No `mkdocs`
-build step, since `site/` is already static HTML.
+build step, since `site/` is already static HTML. Also missed on the first
+pass, then added: `site/CNAME` (`alaska.jyjwong.com`) and the repo's Pages
+`cname` setting (via the Pages API directly — committing the CNAME file
+alone doesn't configure a custom domain on a `workflow`-build-type Pages
+site, only on a legacy branch-based one), matching every other repo's
+`<repo>.jyjwong.com` convention instead of the default
+`jyjulianwong.github.io/Alaska` path. The Cloudflare DNS side is registered
+in `Infrastructure-GitHub`'s `terraform/variables.tf`
+(`pages_domain_repositories`), not here — see that repo's PR #10.
 
 ## 2026-11-30: removed AWS and off-site backup support
 
