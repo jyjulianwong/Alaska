@@ -40,6 +40,19 @@
   border: 1px solid rgb(var(--border-light) / 0.8);
 }
 
+/* Mobile drawer header height. Stock LibreChat's chat header is 3.25rem
+ * (Chat/Header.tsx, `h-[3.25rem]`, no border) but the drawer's own header that
+ * replaces it when the menu opens is `h-14` (3.5rem) + a 1px border-b
+ * (UnifiedSidebar/mobile/Header.tsx), so the sidebar button's centre drops
+ * ~1.5px as the drawer opens. 3.25rem + the 1px border (border-box) puts the
+ * drawer header's content box at exactly 3.25rem, so the button doesn't move.
+ * Selected by the drawer's stable `id` (MOBILE_DRAWER_ID) and its first child,
+ * not generated class names. Re-check both headings' heights after a
+ * LibreChat upgrade; if they ever match upstream, delete this rule. */
+#mobile-drawer > div:first-child {
+  height: calc(3.25rem + 1px);
+}
+
 /* Digits render at a fixed, equal-width advance (Plus Jakarta Sans's own
  * tabular-figures feature) so numbers align in columns; letters are
  * untouched — this isn't a font swap. */

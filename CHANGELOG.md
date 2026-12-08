@@ -2,6 +2,27 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-12-08: mobile top bar no longer shifts ~1.5px when the drawer opens
+
+Not a spec deviation; a cosmetic fix to stock LibreChat v0.8.9 behaviour
+(reproduced in Safari as well as the PWA, so not caused by `alaska-mobile.js`).
+Cause, from the pinned image's source: the chat header
+(`components/Chat/Header.tsx`) is `h-[3.25rem]` with no border, but the mobile
+drawer's own header that covers it when the menu opens
+(`UnifiedSidebar/mobile/Header.tsx`) is `h-14` (3.5rem) plus a 1px `border-b`, so
+the sidebar button's centre moves from ~26px to ~27.5px.
+
+- `ops/librechat-overrides/alaska-glass.css`: `#mobile-drawer > div:first-child
+  { height: calc(3.25rem + 1px) }` (border-box, so the content box is exactly
+  3.25rem and the border sits below it). Selected by the drawer's stable id
+  (`MOBILE_DRAWER_ID`), not generated classes. Re-check both heights after a
+  LibreChat upgrade and delete the rule if upstream aligns them.
+- Not verified on a device by me; needs a hard refresh of the PWA.
+- Gotcha hit while doing this: `alaska-glass.css` is a single-file bind mount,
+  so replacing the file (an editor's rename-over) leaves the container on the
+  deleted inode (404 for the CSS) until `docker restart LibreChat`. Edit these
+  override files in place, or restart the `api` container afterwards.
+
 ## 2026-12-01: added a public GitHub Pages landing page
 
 Not a deviation from `docs/SPEC.md` (the spec covers the running assistant,
