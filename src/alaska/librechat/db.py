@@ -56,38 +56,54 @@ class Conversation:
     messages: list[Message] = field(default_factory=list)
 
 
-class OwnerNotFoundError(LookupError):
-    """ALASKA_OWNER_EMAIL has no LibreChat account (yet). Normal on a fresh setup
-    until the owner registers; callers treat it as "not ready", not as a failure."""
+class UserNotFoundError(LookupError):
+    """This email has no LibreChat account (yet). Normal for a freshly configured
+    user before they register; callers treat it as "not ready", not as a failure."""
 
 
 class LibreChatDB:
     def __init__(self, db: Database[dict[str, Any]]) -> None:
         self._db = db
 
-    def owner_id(self, email: str) -> ObjectId:
+    def user_id(self, email: str) -> ObjectId:
         user = self._db["users"].find_one({"email": email.lower()}, {"_id": 1})
         if user is None:
-            raise OwnerNotFoundError(
-                f"no LibreChat account for ALASKA_OWNER_EMAIL={email!r} yet. Register "
-                "with that email (or fix it in .env); this retries automatically"
+            raise UserNotFoundError(
+                f"no LibreChat account for {email!r} yet. Register with that email "
+                "(or fix it in .env/persona/<email>.md); this retries automatically"
             )
-        owner: ObjectId = user["_id"]
-        return owner
+        user_id: ObjectId = user["_id"]
+        return user_id
+
+    def all_user_emails(self) -> list[str]:
+        """Every registered user's email, lowercased, de-duplicated, sorted.
+
+        This is how ALASKA discovers who has an account: multi-user support has no
+        separate allow-list — closed registration (ALLOW_REGISTRATION=false) is the
+        actual gate on who gets a full digest/notes/space footprint.
+        """
+        emails = {
+            str(doc["email"]).lower()
+            for doc in self._db["users"].find(
+                {"email": {"$exists": True, "$ne": None}}, {"email": 1}
+            )
+            if doc.get("email")
+        }
+        return sorted(emails)
 
     def conversations_between(
-        self, owner: ObjectId, start: datetime, end: datetime
+        self, user: ObjectId, start: datetime, end: datetime
     ) -> list[Conversation]:
         """Messages with `start <= createdAt < end`, grouped by conversation.
 
-        Temporary chats are excluded: the owner opted out of keeping them, so they
+        Temporary chats are excluded: the user opted out of keeping them, so they
         don't belong in long-lived notes either.
         """
         cursor = (
             self._db["messages"]
             .find(
                 {
-                    "user": str(owner),
+                    "user": str(user),
                     "createdAt": {"$gte": _utc_naive(start), "$lt": _utc_naive(end)},
                     "isTemporary": {"$ne": True},
                 },
@@ -121,7 +137,7 @@ class LibreChatDB:
 
         if by_id:
             titles = self._db["conversations"].find(
-                {"conversationId": {"$in": list(by_id)}, "user": str(owner)},
+                {"conversationId": {"$in": list(by_id)}, "user": str(user)},
                 {"conversationId": 1, "title": 1, "isTemporary": 1},
             )
             for doc in titles:
@@ -131,11 +147,11 @@ class LibreChatDB:
                     by_id[doc["conversationId"]].title = str(doc.get("title") or "")
         return list(by_id.values())
 
-    def memory_token_totals(self, owner: ObjectId) -> int:
-        """Total tokenCount of the owner's shared-pool memory (what tokenLimit caps)."""
+    def memory_token_totals(self, user: ObjectId) -> int:
+        """Total tokenCount of the user's shared-pool memory (what tokenLimit caps)."""
         total = 0
         for doc in self._db["memoryentries"].find(
-            {"userId": owner, "agentId": None}, {"tokenCount": 1}
+            {"userId": user, "agentId": None}, {"tokenCount": 1}
         ):
             total += int(doc.get("tokenCount") or 0)
         return total
@@ -161,10 +177,10 @@ class LibreChatDB:
     # If an upgrade changes the schema, fix it HERE. The only other write is
     # `prefix_titles_with_date` below.
     # ---------------------------------------------------------------------------
-    def set_memory(self, owner: ObjectId, key: str, value: str) -> int:
+    def set_memory(self, user: ObjectId, key: str, value: str) -> int:
         token_count = count_tokens(value)
         self._db["memoryentries"].update_one(
-            {"userId": owner, "key": key, "agentId": None},
+            {"userId": user, "key": key, "agentId": None},
             {
                 "$set": {
                     "value": value,
@@ -187,8 +203,8 @@ class LibreChatDB:
     # chat doesn't jump to the top of the sidebar. The Mongo user can update
     # `conversations` but not insert or delete (mongo/init/01-create-users.js).
     # ---------------------------------------------------------------------------
-    def prefix_titles_with_date(self, owner: ObjectId, tz_name: str) -> int:
-        """Prefix every titled, undated chat of the owner's with its creation date.
+    def prefix_titles_with_date(self, user: ObjectId, tz_name: str) -> int:
+        """Prefix every titled, undated chat of the user's with its creation date.
 
         Skips temporary chats and chats still called "New Chat" (the title model
         hasn't named them yet). Each update matches the title it read, so a rename
@@ -199,7 +215,7 @@ class LibreChatDB:
         changed = 0
         cursor = self._db["conversations"].find(
             {
-                "user": str(owner),
+                "user": str(user),
                 "isTemporary": {"$ne": True},
                 "title": {"$nin": [None, "", UNTITLED], "$not": _DATED_TITLE},
             },

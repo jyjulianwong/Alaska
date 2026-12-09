@@ -1,34 +1,38 @@
 """MCP server for the assistant's space: the environment it lives in.
 
-Registered in librechat.yaml as `http://space-mcp:8002/mcp`. The default space is
-the YAML block under "# Your space" in persona/persona.md (git-ignored, created from
-persona/persona-template.md; mounted read-only); the
-live state is /data/space/state.json. Every change is mirrored at once into the
-`space` memory entry, which LibreChat injects into every request, so the model
-always knows its current surroundings — in this chat's next message and in new
-chats — without calling anything.
+Registered in librechat.yaml as `http://space-mcp:8002/mcp`. Each user's default
+space is the YAML block under "# Your space" in their own persona/<email>.md
+(git-ignored, created from persona/persona-template.md; mounted read-only); their
+live state is /data/space/<email>/state.json (common/user_paths.py:user_space_dir).
+Every change is mirrored at once into that user's own `space` memory entry, which
+LibreChat injects into every request, so the model always knows its current
+surroundings — in this chat's next message and in new chats — without calling
+anything. Which user a call is for comes from the `X-Alaska-User-Email` header LibreChat
+forwards (common/mcp_app.py:caller_email) — there is no default space or user.
 
 On the internal Docker network only: no internet, just Mongo (memory writes, as the
 least-privilege `alaska_space` user) and LibreChat.
 """
 
 import logging
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
-from typing import Protocol
+from typing import Any, Protocol
 
 from bson import ObjectId
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import Field
 from pymongo import MongoClient
 
 from alaska.common.logging import configure_logging
-from alaska.common.mcp_app import new_server
+from alaska.common.mcp_app import caller_email, new_server
 from alaska.common.settings import Settings, get_settings
-from alaska.librechat.db import LibreChatDB, OwnerNotFoundError
+from alaska.common.user_paths import user_persona_path, user_space_dir
+from alaska.librechat.db import LibreChatDB, UserNotFoundError
 from alaska.space.default import parse_default_space
-from alaska.space.state import Space, SpaceError, render
+from alaska.space.state import Space, SpaceError
 from alaska.space.store import Snapshot, SpaceStore
 
 logger = logging.getLogger(__name__)
@@ -45,57 +49,83 @@ authoritative. Use reset_space only when the owner asks to go back to the defaul
 
 
 class MemorySink(Protocol):
-    def write(self, value: str) -> None: ...
+    def write(self, value: str, user_email: str) -> None: ...
 
 
 class LibreChatMemorySink:
-    """Writes the `space` memory entry for the owner (via LibreChatDB.set_memory)."""
+    """Writes a user's `space` memory entry (via LibreChatDB.set_memory)."""
 
-    def __init__(self, mongo_uri: str, db_name: str, owner_email: str) -> None:
-        if not mongo_uri or not owner_email:
-            raise ValueError("ALASKA_MONGO_URI and ALASKA_OWNER_EMAIL are required")
+    def __init__(self, mongo_uri: str, db_name: str) -> None:
+        if not mongo_uri:
+            raise ValueError("ALASKA_MONGO_URI is required")
         self._client: MongoClient[dict[str, object]] = MongoClient(
             mongo_uri, serverSelectionTimeoutMS=5_000
         )
         self._db = LibreChatDB(self._client[db_name])
-        self._email = owner_email
-        self._owner: ObjectId | None = None
+        self._user_ids: dict[str, ObjectId] = {}
 
-    def write(self, value: str) -> None:
-        if self._owner is None:
-            self._owner = self._db.owner_id(self._email)
-        self._db.set_memory(self._owner, KEY_SPACE, value)
+    def write(self, value: str, user_email: str) -> None:
+        user_id = self._user_ids.get(user_email)
+        if user_id is None:
+            user_id = self._db.user_id(user_email)
+            self._user_ids[user_email] = user_id
+        self._db.set_memory(user_id, KEY_SPACE, value)
 
 
-def _load_default(settings: Settings) -> Space:
-    return parse_default_space(settings.persona_path.read_text(encoding="utf-8"))
+def _load_default(settings: Settings, user_email: str) -> Space:
+    persona_path = user_persona_path(settings.persona_dir, user_email)
+    return parse_default_space(persona_path.read_text(encoding="utf-8"))
+
+
+def _persona_load_error(user_email: str, exc: Exception) -> str:
+    # No persona (yet) for this user is normal right after their LibreChat account
+    # is created, not a reason to fail the whole container — only this call.
+    logger.warning(f"no usable persona for {user_email}: {exc}")
+    return (
+        f"error: can't load your space (no usable persona at persona/{user_email}.md: "
+        f"{exc}). On the host: `cp persona/persona-template.md persona/{user_email}.md`, "
+        "edit it, no restart needed."
+    )
 
 
 def build_server(
     settings: Settings,
     memory: MemorySink | None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> tuple[FastMCP, SpaceStore, Callable[..., str]]:
-    """Returns (server, store, sync). `sync()` pushes the current state to memory."""
-    store = SpaceStore(
-        settings.space_dir,
-        partial(_load_default, settings),
-        tz_name=settings.timezone,
-        max_chars=settings.space_max_chars,
-        now=now,
-    )
+) -> tuple[FastMCP, Callable[[str], SpaceStore], Callable[..., str]]:
+    """Returns (server, store_for, sync). `store_for(email)` lazily builds and caches
+    one SpaceStore per user. `sync()` pushes a user's current state to memory."""
+    stores: dict[str, SpaceStore] = {}
+    lock = threading.Lock()
+
+    def store_for(user_email: str) -> SpaceStore:
+        store = stores.get(user_email)
+        if store is None:
+            with lock:
+                store = stores.get(user_email)
+                if store is None:
+                    store = SpaceStore(
+                        user_space_dir(settings.space_dir, user_email),
+                        partial(_load_default, settings, user_email),
+                        tz_name=settings.timezone,
+                        max_chars=settings.space_max_chars,
+                        now=now,
+                    )
+                    stores[user_email] = store
+        return store
+
     mcp = new_server("alaska-space", INSTRUCTIONS, settings.space_mcp_host, settings.space_mcp_port)
 
-    def sync(snapshot: Snapshot | None = None) -> str:
+    def sync(store: SpaceStore, user_email: str, snapshot: Snapshot | None = None) -> str:
         """Mirror state into memory. Returns "" or a warning for the model."""
         if memory is None:
             return ""
         try:
-            memory.write(store.memory_value(snapshot or store.current()))
+            memory.write(store.memory_value(snapshot or store.current()), user_email)
             return ""
-        except OwnerNotFoundError as exc:
+        except UserNotFoundError as exc:
             logger.warning(f"`space` memory not written yet: {exc}")
-            return "\n\n(note: saved; it reaches memory once the owner's account exists)"
+            return "\n\n(note: saved; it reaches memory once your account exists)"
         except Exception:
             logger.exception("couldn't write `space` memory")
             return (
@@ -104,11 +134,19 @@ def build_server(
             )
 
     @mcp.tool()
-    def get_space() -> str:
+    def get_space(ctx: Context[Any, Any, Any]) -> str:
         """Your current space in full, plus the last few changes. The same state is
         already in your memory; call this if that looks missing or out of date."""
-        snapshot = store.current()
-        warning = sync(snapshot)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        store = store_for(email)
+        try:
+            snapshot = store.current()
+        except (OSError, SpaceError) as exc:
+            return _persona_load_error(email, exc)
+        warning = sync(store, email, snapshot)
         recent = store.history(5)
         lines = [f"- {h['at'][:16]} {h['by']}: {h['reason']}" for h in recent]
         return (
@@ -119,6 +157,7 @@ def build_server(
 
     @mcp.tool()
     def update_space(
+        ctx: Context[Any, Any, Any],
         set: list[str] = Field(  # noqa: A002 - the model-facing name is the clearest one
             default_factory=list,
             description='Attributes to add or change, each "path = value". Paths are '
@@ -137,29 +176,48 @@ def build_server(
         """Change your space: anything about your surroundings or your own state in it.
         Returns the updated space. Changes persist across chats until changed again."""
         try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        store = store_for(email)
+        try:
             snapshot = store.update(set, remove, reason, by)
+        except OSError as exc:
+            return _persona_load_error(email, exc)
         except SpaceError as exc:
             return f"error: {exc}"
-        return "Updated.\n\n" + store.memory_value(snapshot) + sync(snapshot)
+        return "Updated.\n\n" + store.memory_value(snapshot) + sync(store, email, snapshot)
 
     @mcp.tool()
-    def reset_space(reason: str) -> str:
+    def reset_space(ctx: Context[Any, Any, Any], reason: str) -> str:
         """Put your space back to the persona's default. Only when the owner asks.
 
         Args:
             reason: Why, briefly, e.g. "owner asked for a fresh start".
         """
-        snapshot = store.reset(reason)
-        return "Reset to default.\n\n" + store.memory_value(snapshot) + sync(snapshot)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        store = store_for(email)
+        try:
+            snapshot = store.reset(reason)
+        except (OSError, SpaceError) as exc:
+            return _persona_load_error(email, exc)
+        return "Reset to default.\n\n" + store.memory_value(snapshot) + sync(store, email, snapshot)
 
     @mcp.tool()
-    def space_history(n: int = 10) -> str:
+    def space_history(ctx: Context[Any, Any, Any], n: int = 10) -> str:
         """The most recent changes to your space, oldest first.
 
         Args:
             n: How many changes (1-50, default 10).
         """
-        entries = store.history(n)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        entries = store_for(email).history(n)
         if not entries:
             return "no changes yet"
         out = []
@@ -173,37 +231,21 @@ def build_server(
             out.append(f"- {h['at'][:16]} {h['by']}: {h['reason']}{suffix}")
         return "\n".join(out)
 
-    return mcp, store, sync
+    return mcp, store_for, sync
 
 
 def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     memory: MemorySink | None = None
-    if settings.owner_email and settings.mongo_uri:
-        memory = LibreChatMemorySink(settings.mongo_uri, settings.mongo_db, settings.owner_email)
+    if settings.mongo_uri:
+        memory = LibreChatMemorySink(settings.mongo_uri, settings.mongo_db)
     else:
         # Don't crash-loop (LibreChat waits for this container to be healthy): the
         # tools still work, the space just isn't mirrored into memory yet.
-        logger.warning("ALASKA_OWNER_EMAIL not set: `space` memory sync disabled")
-    mcp, store, sync = build_server(settings, memory)
-    try:
-        snapshot = store.current()
-    except (OSError, SpaceError) as exc:
-        # Fail fast and say how to fix it, rather than serving tools that can't work.
-        logger.error(
-            "can't load the default space from the persona: %s. On the host: "
-            "`cp persona/persona-template.md persona/persona.md`, edit it, then "
-            "`docker compose up -d`.",
-            exc,
-        )
-        raise SystemExit(1) from exc
-    if sync(snapshot):
-        logger.warning("startup memory sync failed; will retry on the next change")
-    logger.info(
-        "starting space-mcp",
-        extra={"data": {"port": settings.space_mcp_port, "space": render(snapshot.space)}},
-    )
+        logger.warning("ALASKA_MONGO_URI not set: `space` memory sync disabled")
+    mcp, _store_for, _sync = build_server(settings, memory)
+    logger.info("starting space-mcp", extra={"data": {"port": settings.space_mcp_port}})
     mcp.run(transport="streamable-http")
 
 

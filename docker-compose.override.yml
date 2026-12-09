@@ -25,11 +25,11 @@ x-digest: &digest
     ALASKA_MONGO_URI: mongodb://alaska_digest:${MONGO_DIGEST_PASSWORD}@mongodb:27017/LibreChat?authSource=LibreChat
     ALASKA_OPENROUTER_API_KEY: ${ALASKA_OPENROUTER_API_KEY:-}
     ALASKA_DIGEST_MODEL: ${ALASKA_DIGEST_MODEL:-x-ai/grok-4.20}
-    ALASKA_OWNER_EMAIL: ${ALASKA_OWNER_EMAIL:-}
+    ALASKA_AGENT_OWNER_EMAIL: ${ALASKA_AGENT_OWNER_EMAIL:-}
     ALASKA_HC_PING_URL: ${ALASKA_HC_PING_URL:-}
     ALASKA_HC_NOW_PING_URL: ${ALASKA_HC_NOW_PING_URL:-}
     ALASKA_DIGEST_AFTER_HOUR: ${ALASKA_DIGEST_AFTER_HOUR:-3}
-    ALASKA_PERSONA_PATH: /persona/persona.md
+    ALASKA_PERSONA_DIR: /persona
     ALASKA_HOME_LOCATION: ${ALASKA_HOME_LOCATION:-}
     ALASKA_TEMPERATURE_UNIT: ${ALASKA_TEMPERATURE_UNIT:-celsius}
     ALASKA_WIND_SPEED_UNIT: ${ALASKA_WIND_SPEED_UNIT:-mph}
@@ -154,7 +154,7 @@ services:
       start_period: 10s
 
   # Local time + weather tools. Needs outbound internet (Open-Meteo), holds no
-  # data; mounts only the persona, read-only.
+  # data; mounts only persona/ (one file per user), read-only.
   context-mcp:
     build:
       context: .
@@ -164,13 +164,14 @@ services:
     restart: unless-stopped
     user: "${UID}:${GID}"
     environment:
-      ALASKA_PERSONA_PATH: /persona/persona.md
+      ALASKA_PERSONA_DIR: /persona
       ALASKA_HOME_LOCATION: ${ALASKA_HOME_LOCATION:-}
       ALASKA_TEMPERATURE_UNIT: ${ALASKA_TEMPERATURE_UNIT:-celsius}
       ALASKA_WIND_SPEED_UNIT: ${ALASKA_WIND_SPEED_UNIT:-mph}
       ALASKA_LOG_LEVEL: ${ALASKA_LOG_LEVEL:-INFO}
     volumes:
-      # Home location = the persona's `Home:` line (src/alaska/context/home.py).
+      # Each user's home location = their own persona/<email>.md's `Home:` line
+      # (src/alaska/context/home.py).
       - ./persona:/persona:ro
     read_only: true
     cap_drop: [ALL]
@@ -187,9 +188,9 @@ services:
       retries: 3
       start_period: 10s
 
-  # The assistant's surroundings: default from the persona's "# Your space" block,
-  # live state in /data/space, mirrored into the `space` memory entry on every
-  # change. Internal network only: no internet.
+  # Each user's surroundings: default from their own persona's "# Your space"
+  # block, live state in /data/space/<email>, mirrored into their own `space`
+  # memory entry on every change. Internal network only: no internet.
   space-mcp:
     build:
       context: .
@@ -203,8 +204,7 @@ services:
         condition: service_healthy
     environment:
       ALASKA_MONGO_URI: mongodb://alaska_space:${MONGO_SPACE_PASSWORD}@mongodb:27017/LibreChat?authSource=LibreChat
-      ALASKA_OWNER_EMAIL: ${ALASKA_OWNER_EMAIL:-}
-      ALASKA_PERSONA_PATH: /persona/persona.md
+      ALASKA_PERSONA_DIR: /persona
       ALASKA_SPACE_DIR: /data/space
       ALASKA_TIMEZONE: ${ALASKA_TIMEZONE:-Europe/London}
       ALASKA_LOG_LEVEL: ${ALASKA_LOG_LEVEL:-INFO}

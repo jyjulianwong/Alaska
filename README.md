@@ -2,13 +2,18 @@
 
 **A**wkward, **L**azy, **A**ntisocial, **S**uspicious, **K**inda-meh **A**ssistant.
 
-A single-user personal assistant that feels like texting one consistent character:
-a fixed persona, long-term memory you can edit, recall of yesterday and last week,
+A personal assistant that feels like texting one consistent character: a fixed
+persona, long-term memory you can edit, recall of yesterday and last week,
 sensible handling of very long chats, web search, image understanding, awareness
 of its local time and weather, and a home of its own: a space it lives in, which
 you can change as you chat. It runs in Docker on your MacBook and is reachable from
 your phone only over your Tailscale tailnet, and only while the Mac is awake.
 Nothing is exposed to the public internet.
+
+One deployment can serve several people: closed registration means you create
+each account, and from there everyone gets their own persona, home location,
+notes, space and memory — never visible to anyone else. See
+[Adding another user](#adding-another-user).
 
 It's mostly configuration. [LibreChat](https://www.librechat.ai) does the chat,
 agents, memory and summarisation; [OpenRouter](https://openrouter.ai) supplies the
@@ -153,7 +158,7 @@ sequenceDiagram
 ├── .env.example                  # → .env (mode 600, never committed)
 ├── persona/
 │   ├── persona-template.md       # committed, public-safe template of the agent's instructions
-│   └── persona.md                # YOUR copy: git-ignored, private, read by the services
+│   └── <email>.md                # one per registered user, git-ignored, private, read by the services
 ├── src/alaska/
 │   ├── common/                   # settings, JSON logging, date/week/path rules, healthchecks
 │   ├── notes_mcp/                # notes MCP server (notes.py logic, server.py wiring)
@@ -240,7 +245,9 @@ ALASKA_CONTEXT_MCP_HOST=127.0.0.1 uv run alaska-context-mcp
 # → MCP at http://127.0.0.1:8001/mcp (calls Open-Meteo live)
 
 ALASKA_SPACE_MCP_HOST=127.0.0.1 ALASKA_SPACE_DIR=/tmp/alaska-space uv run alaska-space-mcp
-# → MCP at http://127.0.0.1:8002/mcp (no memory sync without ALASKA_OWNER_EMAIL)
+# → MCP at http://127.0.0.1:8002/mcp (no memory sync without ALASKA_MONGO_URI)
+# All three servers are multi-user: calls need an X-Alaska-User-Email: <email> header
+# (what LibreChat forwards), or they fail closed with "no 'X-Alaska-User-Email' header".
 
 uv run alaska-digest --help
 ```
@@ -259,16 +266,19 @@ Everything runs from the repo folder. Each part ends with what to check.
    ```bash
    scripts/setup.sh
    ```
-   It creates your private `persona/persona.md` from the template, creates `.env`
-   and `.env.backup` with every secret generated, fills `UID`, `GID` and
-   `ALASKA_DATA_ROOT_DIR=~/Alaska/Data`, and creates the data folders. The data lives
-   **outside** the repo and out of Desktop/Documents, because iCloud Drive may sync
-   those, and syncing a live database corrupts it.
-3. Edit `persona/persona.md`: the voice, `Home: **City, Country**` under "Where
-   you are", and the default space under "# Your space". Then run `uv run pytest -q`
-   to check your Home line and space YAML parse.
+   It creates `.env` and `.env.backup` with every secret generated, fills `UID`,
+   `GID` and `ALASKA_DATA_ROOT_DIR=~/Alaska/Data`, and creates the data folders.
+   The data lives **outside** the repo and out of Desktop/Documents, because
+   iCloud Drive may sync those, and syncing a live database corrupts it. Your
+   private persona file needs `ALASKA_AGENT_OWNER_EMAIL` set first (next step), so
+   if it isn't yet, re-run `scripts/setup.sh` after step 4.
+3. Edit `persona/<your-email>.md`: the voice, `Home: **City, Country**` under
+   "Where you are", and the default space under "# Your space". Then run
+   `uv run pytest -q` to check your Home line and space YAML parse.
 4. In `.env`, set `OPENROUTER_KEY` (chat key), `ALASKA_OPENROUTER_API_KEY` (digest
-   key) and `ALASKA_OWNER_EMAIL` (the email you'll register with).
+   key) and `ALASKA_AGENT_OWNER_EMAIL` (the email you'll register with — not a
+   privileged account, just the default identity for manual commands; every
+   registered user gets their own full ALASKA automatically).
 
 ### 2. Start it and create your account
 
@@ -278,8 +288,8 @@ Everything runs from the repo folder. Each part ends with what to check.
    docker compose ps          # all healthy after a minute or two
    docker compose logs api | grep -iE "error|invalid|unrecognized"   # expect nothing
    ```
-   If `space-mcp` keeps restarting, `docker compose logs space-mcp` says what's
-   wrong with the persona.
+   `space-mcp` starts fine even before anyone's persona file exists — it only
+   needs one, per user, lazily, on that user's first space-related tool call.
 2. Open <http://localhost:3080> and **register**, using the email from `.env` and a
    strong, unique password.
 3. Close registration: set `ALLOW_REGISTRATION=false` in `.env`, then run
@@ -292,9 +302,9 @@ Everything runs from the repo folder. Each part ends with what to check.
 1. Open the Agent Builder in the side panel and create:
    - **Name:** `ALASKA`
    - **Model:** provider `OpenRouter`, model `x-ai/grok-4.20`
-   - **Instructions:** everything in your `persona/persona.md` (not the template)
-     below the `---` line. You'll repeat this paste whenever you edit the persona:
-     see [Updating your agent's persona](#updating-your-agents-persona)
+   - **Instructions:** everything in your `persona/<your-email>.md` (not the
+     template) below the `---` line. You'll repeat this paste whenever you edit
+     the persona: see [Updating your agent's persona](#updating-your-agents-persona)
    - **Model parameters:** *Max context tokens* = `75000`. This drives the
      summarisation trigger.
    - **Capabilities:** *Web Search* on, file upload on.
@@ -318,6 +328,31 @@ Everything runs from the repo folder. Each part ends with what to check.
 - "I've switched off your lamp" calls `update_space`, and a **new** chat still has
   the lamp off.
 - "Remember I take my coffee black" appears under `preferences` in Memories.
+
+### Adding another user
+
+Registration stays closed (step 2), so this is the only way anyone gets access —
+fully under your control. Each person gets their own persona, home location,
+notes, space and memory; nobody can see anyone else's. There's no extra container
+or port to add: every MCP server already serves every user, keyed by whichever
+account LibreChat forwards on each call.
+
+1. In LibreChat, create their account yourself (**Admin panel → Users → Create
+   user**, or temporarily set `ALLOW_REGISTRATION=true`, let them register once,
+   then set it back to `false` and restart `api`).
+2. `cp persona/persona-template.md persona/<their-email>.md`, then have them (or
+   you, with them) edit it: voice, `Home:`, default space.
+3. In the LibreChat UI, create **their own** Agent (Agent Builder), with that
+   file's contents as its Instructions, and the same **ALASKA notes**, **ALASKA
+   context** and **ALASKA space** MCP tools as yours — these are shared tool
+   *registrations*, not shared data; each call is scoped to whoever's logged in.
+   Set it as their default agent (their own Settings, not yours).
+4. That's it — no restart, no edit to `librechat.yaml` or compose. Their `now`
+   appears within 10 minutes of their first message or digest run.
+
+**Check:** ask ALASKA, from their account, something that would only be true for
+you (your home city, something in your notes). It should have no idea — and vice
+versa.
 
 ### 4. Reach it from your phone (Tailscale)
 
@@ -401,16 +436,18 @@ every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome
   flat?" for the history, or "Reset your space" to go back to the persona's
   default. Don't edit the `space` entry in the Memories panel; space-mcp
   overwrites it on the next change. To change the *default* home, edit the
-  YAML under "# Your space" in `persona/persona.md` (this resets the live space to
-  the new default; see [Updating your agent's persona](#updating-your-agents-persona)).
+  YAML under "# Your space" in `persona/<your-email>.md` (this resets the live
+  space to the new default; see [Updating your agent's persona](#updating-your-agents-persona)).
 - **Editing the persona:** see [Updating your agent's persona](#updating-your-agents-persona).
   The short version: edit the file, then paste it into the agent again.
-- **Moving or travelling?** Change `Home:` in `persona.md` and re-paste the persona
-  into the agent ([how](#updating-your-agents-persona)). For a short trip, set
-  `ALASKA_HOME_LOCATION` in `.env` instead, and clear it when you're back.
+- **Moving or travelling?** Change `Home:` in `persona/<your-email>.md` and
+  re-paste the persona into the agent ([how](#updating-your-agents-persona)). For
+  a short trip, set `ALASKA_HOME_LOCATION` in `.env` instead (this overrides home
+  for **every** user at once — the whole household travelling, not just you), and
+  clear it when you're back.
 - **Review the inbox now and then.** Ask "anything in the inbox?", then tell
   ALASKA which facts to remember. Delete reviewed lines from
-  `~/Alaska/Data/notes/inbox.md` if you like.
+  `~/Alaska/Data/notes/<your-email>/inbox.md` if you like.
 - **Use temporary chats** for things you don't want remembered. The digest skips
   them.
 - **Don't paste sensitive identifiers** (bank, card, ID numbers). The prompts tell
@@ -418,12 +455,13 @@ every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome
 
 ## Updating your agent's persona
 
-Your persona exists in **two copies**, and they do different jobs:
+Your persona exists in **two copies**, and they do different jobs (each user has
+their own pair):
 
 | Copy | Read by | Edit it? |
 |---|---|---|
-| `persona/persona.md` (git-ignored, yours) | **You**, as the master copy. The services also read it: the `Home:` line (time, weather, the `now` entry) and the YAML under `# Your space` (the default space) | **Yes, always here** |
-| The ALASKA agent's **Instructions** in LibreChat | The chat model, on every message | **No.** Replace it from the file, as below |
+| `persona/<your-email>.md` (git-ignored, yours) | **You**, as the master copy. The services also read it: the `Home:` line (time, weather, the `now` entry) and the YAML under `# Your space` (the default space) | **Yes, always here** |
+| Your ALASKA agent's **Instructions** in LibreChat | The chat model, on every message | **No.** Replace it from the file, as below |
 
 LibreChat keeps the agent's instructions in its own database, so editing the file
 doesn't change what the model reads until you paste it in again. The two copies
@@ -431,19 +469,20 @@ drift apart silently, so treat step 3 as part of every edit.
 
 ### Every time you change the persona
 
-1. **Edit `persona/persona.md`**, never the template and never the Instructions box.
+1. **Edit `persona/<your-email>.md`**, never the template and never the Instructions box.
 2. **Check it still parses** (the `Home:` line and the space YAML):
    ```bash
    uv run pytest -q tests/test_now.py tests/test_space.py
    ```
-3. **Update the agent.** In the Agent Builder, select ALASKA. Select everything in
-   **Instructions** and replace it with everything **below the `---` line** in
-   `persona.md` (not the `<!-- … -->` header above it). Save.
-4. **Only if you changed the YAML under `# Your space`:**
-   `docker compose restart space-mcp`. This **resets the live space** to the new
-   default: changes made in chat (lamp off, the cat) are dropped, though
-   `space_history` keeps a record. For a one-off change, tell ALASKA in chat
-   instead of editing the default.
+3. **Update your agent.** In the Agent Builder, select your ALASKA. Select
+   everything in **Instructions** and replace it with everything **below the
+   `---` line** in `<your-email>.md` (not the `<!-- … -->` header above it). Save.
+4. **If you changed the YAML under `# Your space`:** nothing more to do — the next
+   `get_space`/`update_space` call (yours or the model's) notices the default
+   changed and **resets the live space** to it automatically: changes made in
+   chat (lamp off, the cat) are dropped, though `space_history` keeps a record.
+   No restart needed. For a one-off change instead, tell ALASKA in chat rather
+   than editing the default.
 5. **Start a new chat.** Open chats also use the new instructions from their next
    message, but earlier replies stay in the old voice.
 
@@ -453,7 +492,7 @@ drift apart silently, so treat step 3 as part of every edit.
 |---|---|---|
 | Voice, rules, anything else | After you paste it into the agent | 1, 2, 3, 5 |
 | `Home: **City, Country**` | Tools: their next call. `now`: within 10 min (`docker compose run --rm digest now` to force) | 1, 2, 3 (so the model's copy agrees) |
-| The YAML under `# Your space` | When space-mcp restarts | 1, 2, 3, 4 |
+| The YAML under `# Your space` | On the next space tool call (no restart) | 1, 2, 3 |
 
 ### Rules that keep it working
 
@@ -469,9 +508,10 @@ drift apart silently, so treat step 3 as part of every edit.
 - **Some behaviour isn't in the persona at all.** What the memory agent saves is
   `memory.agent.instructions` in `librechat.yaml`, as is how long chats are
   summarised (`summarization`). Restart `api` after editing those.
-- **`git pull` never touches `persona.md`.** If an update improves
+- **`git pull` never touches `persona/<email>.md`.** If an update improves
   `persona-template.md`, compare (`diff persona/persona-template.md
-  persona/persona.md`) and copy across what you want, then follow the steps above.
+  persona/<your-email>.md`) and copy across what you want, then follow the steps
+  above. Do this once per user.
 - **Recreating the agent** gives it a new id. Put the new id in `modelSpecs` in
   `librechat.yaml` and restart `api`, or every new chat fails to load.
 
@@ -479,13 +519,15 @@ drift apart silently, so treat step 3 as part of every edit.
 
 ALASKA's memory lives in several places (see [Where memory lives](#where-memory-lives)).
 They're all yours to inspect, correct and delete, but each works differently. Paths
-below use the default data folder, `~/Alaska/Data` (`ALASKA_DATA_ROOT_DIR`).
+below use the default data folder, `~/Alaska/Data` (`ALASKA_DATA_ROOT_DIR`), under
+your own email's subdirectory — everyone's notes and space live side by side there,
+one subdirectory per registered user, never shared.
 
 | What | Where | Inspect | Update | Delete |
 |---|---|---|---|---|
-| **Daily notes** | `~/Alaska/Data/notes/daily/YYYY-MM-DD.md` | Open the file, or ask ALASKA | Edit the file | Delete the file |
-| **Weekly notes** | `~/Alaska/Data/notes/weekly/YYYY-Www.md` | Open the file, or ask ALASKA | Edit the file | Delete the file |
-| **Inbox** (unconfirmed facts) | `~/Alaska/Data/notes/inbox.md` | Open it, or "anything in the inbox?" | Edit the file | Delete lines |
+| **Daily notes** | `~/Alaska/Data/notes/<your-email>/daily/YYYY-MM-DD.md` | Open the file, or ask ALASKA | Edit the file | Delete the file |
+| **Weekly notes** | `~/Alaska/Data/notes/<your-email>/weekly/YYYY-Www.md` | Open the file, or ask ALASKA | Edit the file | Delete the file |
+| **Inbox** (unconfirmed facts) | `~/Alaska/Data/notes/<your-email>/inbox.md` | Open it, or "anything in the inbox?" | Edit the file | Delete lines |
 | **Facts about you**: `profile`, `preferences`, `people`, `projects`, `routines` | LibreChat → **Memories** panel | Memories panel | Edit there, or tell ALASKA | Delete there, or "forget …" |
 | **`yesterday`, `this_week`** | Memories panel (rebuilt from the daily notes) | Memories panel | Edit the daily notes, then refresh (below) | Rebuilt nightly |
 | **`now`** (time + weather), **`space`** | Memories panel (written by the jobs) | Memories panel | Don't. Overwritten within 10 min / on the next space change | Don't |
@@ -498,9 +540,9 @@ it answers a question about the past.
 
 **Inspect**
 ```bash
-ls ~/Alaska/Data/notes/daily ~/Alaska/Data/notes/weekly
-open ~/Alaska/Data/notes/daily/2026-11-26.md       # or cat, or any editor
-grep -ril "pottery" ~/Alaska/Data/notes              # find a topic
+ls ~/Alaska/Data/notes/<your-email>/daily ~/Alaska/Data/notes/<your-email>/weekly
+open ~/Alaska/Data/notes/<your-email>/daily/2026-11-26.md   # or cat, or any editor
+grep -ril "pottery" ~/Alaska/Data/notes/<your-email>           # find a topic
 ```
 Or ask ALASKA: "what's in your notes for 26 November?", "list your recent notes",
 "search your notes for pottery". These are the same tools it uses itself
@@ -536,8 +578,8 @@ A day with no messages left in LibreChat is skipped, and its existing note is ke
 
 **Delete**
 ```bash
-rm ~/Alaska/Data/notes/daily/2026-11-26.md
-rm ~/Alaska/Data/notes/weekly/2026-W48.md     # get_week then falls back to that week's dailies
+rm ~/Alaska/Data/notes/<your-email>/daily/2026-11-26.md
+rm ~/Alaska/Data/notes/<your-email>/weekly/2026-W48.md  # falls back to that week's dailies
 docker compose run --rm digest refresh-memory  # if it was yesterday or this week
 ```
 Then remove that day's `## 2026-11-26` block from `inbox.md` if it has one.
@@ -555,9 +597,9 @@ rebuild the note from them.
 
 ### The inbox
 
-`~/Alaska/Data/notes/inbox.md` collects "new facts about the owner" that the
-digest spotted but **did not** save to memory. Nothing in it is used until you
-confirm it.
+`~/Alaska/Data/notes/<your-email>/inbox.md` collects "new facts about the owner"
+that the digest spotted but **did not** save to memory. Nothing in it is used
+until you confirm it.
 - **Review:** ask "anything in the inbox?". To keep a fact, tell ALASKA "remember
   that …", or add it in the Memories panel.
 - **Edit or delete** lines freely in any editor. Reviewed lines can simply go.
@@ -588,8 +630,9 @@ don't last:
 - **`space`:** rewritten whenever the space changes. Change it by telling ALASKA
   ("I've switched off your lamp"), or "reset your space" for the persona's
   default. Inspect the full state and its history with
-  `cat ~/Alaska/Data/space/state.json` and `tail ~/Alaska/Data/space/history.jsonl`,
-  or ask "what's changed in your flat?".
+  `cat ~/Alaska/Data/space/<your-email>/state.json` and
+  `tail ~/Alaska/Data/space/<your-email>/history.jsonl`, or ask "what's changed
+  in your flat?".
 
 Deleting any of the four in the panel is harmless: each comes back on its next
 refresh.
@@ -618,11 +661,14 @@ All commands run in the repo folder.
 | Refresh the `now` entry | `docker compose run --rm digest now` |
 | Date chat titles now | `docker compose run --rm digest date-titles` (the scheduler does it every minute) |
 | Backfill old chats | `docker compose run --rm digest backfill --from D --to D` |
-| See or reset the space | `cat ~/Alaska/Data/space/state.json` · `tail ~/Alaska/Data/space/history.jsonl` · delete `state.json` and `docker compose restart space-mcp` to reset |
+| See or reset the space | `cat ~/Alaska/Data/space/<email>/state.json` · `tail ~/Alaska/Data/space/<email>/history.jsonl` · delete `state.json` to reset (no restart needed; it's picked up lazily) |
 | Mongo dumps | `ls ~/Alaska/Data/backups/mongo` (daily, newest 14 kept) |
 | After editing `.env` / `librechat.yaml` | `docker compose restart api` |
 
 Every digest command is idempotent. A re-run overwrites that day's or week's file.
+Every manual command above defaults to `ALASKA_AGENT_OWNER_EMAIL`; add `--user
+<email>` to act on another registered user instead, e.g.
+`docker compose run --rm digest daily --user partner@example.com --date 2026-11-26`.
 
 ### Chat titles start with the date
 
@@ -690,7 +736,7 @@ current time within about ten minutes.
 |---|---|
 | `docker compose ps` shows nothing, or "Cannot connect to the Docker daemon" | Open Docker Desktop, wait for it to say *running*, then `docker compose up -d` |
 | Some containers are missing or `Exited` | `docker compose up -d` (safe to run any time; it only starts what's down) |
-| `space-mcp` keeps restarting | `docker compose logs space-mcp`. Usually the persona's space YAML or `Home:` line, see [Updating your agent's persona](#updating-your-agents-persona) |
+| ALASKA says it can't load your space, or your `Home:` line isn't found | A bad or missing `persona/<your-email>.md` — check its space YAML and `Home:` line, see [Updating your agent's persona](#updating-your-agents-persona) |
 | Works on the Mac, not the phone | Is Tailscale on and connected on **both**? `tailscale serve status` empty? Run `tailscale serve --bg 3080` |
 | Tailscale asks you to log in again | The Mac's device key expired. Log in, and consider disabling key expiry for it in the admin console |
 | Phone says the page can't be reached, but nothing else is wrong | The Mac is asleep. Wake it, and see *Sleep* under [Keep it reachable and safe](#5-keep-it-reachable-and-safe) |
@@ -712,7 +758,7 @@ git pull
 docker compose up -d --build
 ```
 
-`git pull` never touches your `persona.md`. If an update changes
+`git pull` never touches anyone's `persona/<email>.md`. If an update changes
 `persona-template.md`, see
 [Updating your agent's persona](#updating-your-agents-persona).
 
@@ -794,7 +840,7 @@ Nothing is deployed by CI: ALASKA runs on your Mac, which pulls `main` itself
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | Name and personality | ALASKA. The first draft is `persona/persona-template.md`. Copy it to your private, git-ignored `persona/persona.md` and make it yours. |
+| 1 | Name and personality | ALASKA. The first draft is `persona/persona-template.md`. Copy it to your private, git-ignored `persona/<your-email>.md` and make it yours — each registered user does the same for their own. |
 | 2 | Models | See [Models](#models). |
 | 3 | Video in v1? | No. Planned for later; see [6. Later (optional): video](#6-later-optional-video). |
 | 4 | Memory write API? | LibreChat's REST API needs a logged-in JWT session, so a headless job would have to store your password and replay the login. So the job writes `memoryentries` directly, matching the v0.8.9 schema exactly, in one isolated function (`librechat/db.py:set_memory`, now also used for `now` and `space`) with a Mongo role limited to that collection. |

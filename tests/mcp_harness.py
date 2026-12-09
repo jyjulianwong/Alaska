@@ -10,7 +10,7 @@ from typing import Any
 
 import uvicorn
 from mcp import ClientSession
-from mcp.client.streamable_http import streamable_http_client
+from mcp.client.streamable_http import streamablehttp_client
 from mcp.server.fastmcp import FastMCP
 
 
@@ -40,13 +40,20 @@ def serving(mcp: FastMCP, port: int) -> Iterator[str]:
 
 
 def call_tools(
-    base_url: str, calls: list[tuple[str, dict[str, Any]]]
+    base_url: str,
+    calls: list[tuple[str, dict[str, Any]]],
+    headers: dict[str, str] | None = None,
 ) -> tuple[set[str], list[str]]:
-    """Lists the server's tools and makes each call; returns (tool names, text results)."""
+    """Lists the server's tools and makes each call; returns (tool names, text results).
+
+    `headers` simulates what LibreChat forwards on every call (e.g. `X-Alaska-User-Email`,
+    from `{{LIBRECHAT_USER_EMAIL}}`), so tests can exercise per-user isolation and
+    the fail-closed path when it's missing.
+    """
 
     async def run() -> tuple[set[str], list[str]]:
         async with (
-            streamable_http_client(f"{base_url}/mcp") as (read, write, _),
+            streamablehttp_client(f"{base_url}/mcp", headers=headers) as (read, write, _),
             ClientSession(read, write) as session,
         ):
             await session.initialize()

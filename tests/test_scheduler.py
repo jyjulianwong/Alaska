@@ -7,6 +7,8 @@ import pytest
 
 from alaska.digest.scheduler import Scheduler
 
+USER = "owner@example.com"
+
 
 class Clock:
     def __init__(self, start: datetime) -> None:
@@ -27,25 +29,28 @@ class Jobs:
         self.fail_day: date | None = None
         self.fail_now = False
 
-    def refresh_now(self) -> None:
+    def refresh_now(self, email: str) -> None:
         self.now_calls += 1
         if self.fail_now:
             raise RuntimeError("weather down")
 
-    def digest_day(self, day: date) -> None:
+    def digest_day(self, email: str, day: date) -> None:
         if day == self.fail_day:
             raise RuntimeError("openrouter down")
         self.days.append(day)
 
-    def refresh_memory(self, day: date) -> None:
+    def refresh_memory(self, email: str, day: date) -> None:
         self.refreshed.append(day)
 
 
-def _scheduler(tmp_path: Path, clock: Clock, jobs: Jobs) -> Scheduler:
+def _scheduler(
+    tmp_path: Path, clock: Clock, jobs: Jobs, users: list[str] | None = None
+) -> Scheduler:
     return Scheduler(
         tmp_path / "notes" / ".schedule-state.json",
         tz_name="Europe/London",
         clock=clock,
+        list_users=lambda: users if users is not None else [USER],
         refresh_now=jobs.refresh_now,
         digest_day=jobs.digest_day,
         refresh_memory=jobs.refresh_memory,
@@ -135,8 +140,14 @@ def test_failure_keeps_progress_and_backs_off(tmp_path: Path) -> None:
     assert jobs.refreshed[-1] == date(2026, 11, 26)
 
 
-@pytest.mark.parametrize("contents", ["", "{not json", '{"other": 1}'])
-def test_corrupt_state_is_treated_as_first_run(tmp_path: Path, contents: str) -> None:
+@pytest.mark.parametrize(
+    "contents", ["", "{not json", '{"other": 1}', '{"last_digest_day": "2026-11-20"}']
+)
+def test_corrupt_or_pre_multi_user_state_is_treated_as_first_run(
+    tmp_path: Path, contents: str
+) -> None:
+    # The last case is a pre-multi-user state file (no per-email nesting) —
+    # ignored rather than crashing; a fresh, bounded catch-up is harmless.
     state_path = tmp_path / "notes" / ".schedule-state.json"
     state_path.parent.mkdir(parents=True)
     state_path.write_text(contents)
@@ -153,19 +164,20 @@ def test_not_ready_is_a_quiet_warning_with_a_short_retry(
     clock, jobs = Clock(datetime(2026, 11, 27, 18, 19, tzinfo=UTC)), Jobs()
     calls: list[date] = []
 
-    def not_registered(day: date) -> None:
+    def not_registered(email: str, day: date) -> None:
         calls.append(day)
         if len(calls) == 1:
             raise NotReadyError("no LibreChat account yet")
-        jobs.digest_day(day)
+        jobs.digest_day(email, day)
 
-    def now_not_registered() -> None:
+    def now_not_registered(email: str) -> None:
         raise NotReadyError("no LibreChat account yet")
 
     s = Scheduler(
         tmp_path / "notes" / ".schedule-state.json",
         tz_name="Europe/London",
         clock=clock,
+        list_users=lambda: [USER],
         refresh_now=now_not_registered,
         digest_day=not_registered,
         refresh_memory=jobs.refresh_memory,
@@ -182,12 +194,38 @@ def test_not_ready_is_a_quiet_warning_with_a_short_retry(
     assert jobs.days == [date(2026, 11, 26)]
 
 
+def test_one_users_failure_does_not_block_another(tmp_path: Path) -> None:
+    """The regression that matters for multi-user: user B's digest must not wait on
+    user A's retry back-off."""
+    clock, jobs = Clock(datetime(2026, 11, 27, 9, 0, tzinfo=UTC)), Jobs()
+    calls: dict[str, int] = {"a@example.com": 0, "b@example.com": 0}
+
+    def digest_day(email: str, day: date) -> None:
+        calls[email] += 1
+        if email == "a@example.com":
+            raise RuntimeError("a is broken")
+        jobs.digest_day(email, day)
+
+    s = Scheduler(
+        tmp_path / "notes" / ".schedule-state.json",
+        tz_name="Europe/London",
+        clock=clock,
+        list_users=lambda: ["a@example.com", "b@example.com"],
+        refresh_now=jobs.refresh_now,
+        digest_day=digest_day,
+        refresh_memory=jobs.refresh_memory,
+    )
+    s.tick()
+    assert calls == {"a@example.com": 1, "b@example.com": 1}
+    assert jobs.days == [date(2026, 11, 26)]  # only b's digest landed
+
+
 class TitleJob:
     def __init__(self) -> None:
         self.calls = 0
         self.error: Exception | None = None
 
-    def __call__(self) -> None:
+    def __call__(self, email: str) -> None:
         self.calls += 1
         if self.error is not None:
             raise self.error
@@ -201,6 +239,7 @@ def test_titles_dated_every_minute_and_back_off_on_failure(tmp_path: Path) -> No
         tmp_path / "notes" / ".schedule-state.json",
         tz_name="Europe/London",
         clock=clock,
+        list_users=lambda: [USER],
         refresh_now=jobs.refresh_now,
         digest_day=jobs.digest_day,
         refresh_memory=jobs.refresh_memory,

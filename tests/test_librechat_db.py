@@ -12,7 +12,7 @@ import pytest
 from bson import ObjectId
 
 from alaska.common.notes_paths import day_bounds
-from alaska.librechat.db import LibreChatDB, OwnerNotFoundError, count_tokens, message_text
+from alaska.librechat.db import LibreChatDB, UserNotFoundError, count_tokens, message_text
 from tests.conftest import TODAY
 
 OWNER = ObjectId()
@@ -66,11 +66,22 @@ def db() -> Any:
     return database
 
 
-def test_owner_id(db: Any) -> None:
+def test_user_id(db: Any) -> None:
     store = LibreChatDB(db)
-    assert store.owner_id("Owner@Example.com") == OWNER
-    with pytest.raises(OwnerNotFoundError, match="Register with that email"):
-        store.owner_id("nobody@example.com")
+    assert store.user_id("Owner@Example.com") == OWNER
+    with pytest.raises(UserNotFoundError, match="Register with that email"):
+        store.user_id("nobody@example.com")
+
+
+def test_all_user_emails(db: Any) -> None:
+    other = ObjectId()
+    db["users"].insert_many(
+        [
+            {"_id": other, "email": "Other@Example.com"},
+            {"_id": ObjectId()},  # no email yet — excluded, never crashes
+        ]
+    )
+    assert LibreChatDB(db).all_user_emails() == ["other@example.com", "owner@example.com"]
 
 
 def test_conversations_between(db: Any) -> None:

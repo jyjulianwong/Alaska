@@ -2,7 +2,9 @@
   "permissions": {
     "deny": [
       "Read(/persona/persona.md)",
-      "Read(**/persona/persona.md)"
+      "Read(**/persona/persona.md)",
+      "Read(/persona/*@*.md)",
+      "Read(**/persona/*@*.md)"
     ]
   }
 }

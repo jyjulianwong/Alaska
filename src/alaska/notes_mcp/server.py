@@ -7,11 +7,12 @@ the internal Docker network only, so it has no route to the internet.
 
 import logging
 from functools import partial
+from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 
 from alaska.common.logging import configure_logging
-from alaska.common.mcp_app import new_server
+from alaska.common.mcp_app import caller_email, new_server
 from alaska.common.notes_paths import today_in
 from alaska.common.settings import Settings, get_settings
 from alaska.notes_mcp.notes import NotesStore
@@ -35,49 +36,69 @@ def build_server(settings: Settings) -> FastMCP:
     mcp = new_server("alaska-notes", INSTRUCTIONS, settings.notes_mcp_host, settings.notes_mcp_port)
 
     @mcp.tool()
-    def get_day(date: str) -> str:
+    def get_day(date: str, ctx: Context[Any, Any, Any]) -> str:
         """Return the daily digest for one day.
 
         Args:
             date: The day as YYYY-MM-DD (Europe/London), e.g. "2026-11-26".
         """
-        return store.get_day(date)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        return store.get_day(email, date)
 
     @mcp.tool()
-    def get_week(week: str) -> str:
+    def get_week(week: str, ctx: Context[Any, Any, Any]) -> str:
         """Return the weekly rollup for an ISO week, or that week's dailies if the
         rollup isn't written yet.
 
         Args:
             week: "YYYY-Www" (e.g. "2026-W48"), or "this" / "last".
         """
-        return store.get_week(week)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        return store.get_week(email, week)
 
     @mcp.tool()
-    def list_recent(n: int = 14) -> str:
+    def list_recent(ctx: Context[Any, Any, Any], n: int = 14) -> str:
         """List the most recent days that have notes, with each day's first summary line.
 
         Args:
             n: How many days to list (1-90, default 14).
         """
-        return store.list_recent(n)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        return store.list_recent(email, n)
 
     @mcp.tool()
-    def search_notes(query: str, limit: int = 5) -> str:
+    def search_notes(query: str, ctx: Context[Any, Any, Any], limit: int = 5) -> str:
         """Case-insensitive keyword search across all daily and weekly notes, newest first.
 
         Args:
             query: Word or phrase to find (at least 2 characters).
             limit: Maximum number of matches (1-20, default 5).
         """
-        return store.search_notes(query, limit)
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        return store.search_notes(email, query, limit)
 
     @mcp.tool()
-    def get_inbox() -> str:
+    def get_inbox(ctx: Context[Any, Any, Any]) -> str:
         """Return candidate long-term facts the nightly digest spotted but did NOT
         save to memory. Use when the owner asks what's pending review; save a fact
         to memory only after the owner confirms it."""
-        return store.get_inbox()
+        try:
+            email = caller_email(ctx)
+        except ValueError as exc:
+            return f"error: {exc}"
+        return store.get_inbox(email)
 
     return mcp
 

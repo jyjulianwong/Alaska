@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Every day/week boundary (digest windows, "yesterday", ISO weeks) is computed in
     # this zone, never UTC — a chat at 00:30 BST belongs to the new day.
     timezone: str = "Europe/London"
+    # Root holding one subdirectory per registered user's email
+    # (common/user_paths.py:user_notes_dir) — never a single flat notes tree.
     notes_dir: Path = Path("/data/notes")
 
     # notes-mcp only. Bound to 0.0.0.0 *inside* its container; the container itself
@@ -34,10 +36,13 @@ class Settings(BaseSettings):
     # run side by side outside Docker too.
     context_mcp_host: str = "0.0.0.0"
     context_mcp_port: int = 8001
-    # The assistant's home is the `Home:` line in the persona (context/home.py), read
-    # from this file — mounted read-only into context-mcp and digest by Compose.
-    persona_path: Path = Path("persona/persona.md")
-    # Optional override of the persona's Home line (e.g. while travelling).
+    # Directory of one `<email>.md` per registered user (common/user_paths.py:
+    # user_persona_path), each from persona/persona-template.md — mounted read-only
+    # into context-mcp, space-mcp and digest by Compose. The assistant's home for a
+    # given user is that user's `Home:` line (context/home.py).
+    persona_dir: Path = Path("persona")
+    # Optional override of every user's Home line at once — for when the whole
+    # household is travelling, not a per-user setting.
     home_location: str = ""
     # Units for weather: celsius | fahrenheit, and kmh | ms | mph | kn.
     temperature_unit: str = "celsius"
@@ -50,7 +55,9 @@ class Settings(BaseSettings):
     # space-mcp only (the assistant's surroundings). Internal network only.
     space_mcp_host: str = "0.0.0.0"
     space_mcp_port: int = 8002
-    # Live state + history; the default comes from the persona (persona_path).
+    # Root holding one subdirectory per registered user's email
+    # (common/user_paths.py:user_space_dir). Each user's default comes from their
+    # own persona file (persona_dir).
     space_dir: Path = Path("/data/space")
     # Cap on the rendered `space` memory entry, which rides on every request.
     space_max_chars: int = 2000
@@ -66,8 +73,11 @@ class Settings(BaseSettings):
     # conversations (chat-title dates).
     mongo_uri: str = ""
     mongo_db: str = "LibreChat"
-    # The LibreChat account whose chats are digested and whose memory is refreshed.
-    owner_email: str = ""
+    # Not a privileged account: every registered LibreChat user gets their own
+    # digest, notes, space and memory (LibreChatDB.all_user_emails, discovered at
+    # runtime). This is only the default `--user` for manual `alaska-digest`
+    # commands.
+    agent_owner_email: str = ""
     # Healthchecks.io check for the nightly digest (`/start`, success, `/fail`).
     # Empty disables pinging (local dev).
     hc_ping_url: str = ""

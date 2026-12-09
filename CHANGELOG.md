@@ -2,6 +2,55 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-12-08: multi-user support
+
+Deviates from spec §1 ("Out of scope for v1: … multi-user support") and from
+`CLAUDE.md`'s "single-user personal assistant" framing — the owner asked for full
+multi-user support: several people, each with their own persona, home location,
+episodic notes, space and LibreChat memory, with one user never able to reach
+another's data. Chosen design: one shared set of containers, not N stacks per
+user.
+
+- **Isolation mechanism:** LibreChat forwards the authenticated caller's email on
+  every MCP tool call via a static header (`X-Alaska-User-Email: '{{LIBRECHAT_USER_EMAIL}}'`
+  in `librechat.yaml`, refreshed before each call; `requiresOAuth: false` is
+  required alongside a static `headers` block or LibreChat's OAuth
+  auto-detection misclassifies the server). Every `notes-mcp`/`context-mcp`/
+  `space-mcp` tool reads it via `common/mcp_app.py:caller_email` and fails the
+  call outright — a plain `"error: ..."` string, never a default user — if it's
+  missing or isn't a plausible email. This was verified against LibreChat's
+  current docs and a frozen v0.8.7 snapshot, not a v0.8.9-specific page; smoke-test
+  against the real pinned image before relying on it (README → "Adding another
+  user" → Check).
+- **User registry:** auto-discovered from LibreChat's own `users` collection
+  (`LibreChatDB.all_user_emails`, new). No separate allow-list: closed
+  registration (`ALLOW_REGISTRATION=false`) is the actual, owner-controlled gate
+  on who gets a full ALASKA.
+- **Per-user data layout**, all keyed by a validated email
+  (`common/user_paths.py`, mirroring `common/notes_paths.py`'s "never join a
+  caller string onto a path" rule): `notes/<email>/{daily,weekly,inbox.md}`,
+  `space/<email>/{state.json,history.jsonl}`, `persona/<email>.md`. The owner's
+  existing single-user deployment was moved into this shape with a one-off
+  `ops/migrate_to_multi_user.sh`, deleted once the migration was done and
+  verified — see git history if it's ever needed again.
+- **`ALASKA_OWNER_EMAIL` renamed to `ALASKA_AGENT_OWNER_EMAIL`**, and its meaning
+  narrowed: it's no longer a privileged account, just the default `--user` for
+  manual `alaska-digest` commands.
+- **`LibreChatDB`** (`librechat/db.py`): `owner_id` → `user_id`,
+  `OwnerNotFoundError` → `UserNotFoundError`, plus the new `all_user_emails`
+  (read-only; no Mongo role change needed — `alaska_digest`'s existing `find` on
+  `{collection: ""}` and `alaska_space`'s `find` on `users` already covered this).
+  `Digester` and `Scheduler` both lost their single cached owner/state and now
+  take (or discover) an email per call; the scheduler tracks catch-up/retry state
+  per user, in a `.schedule-state.json` now keyed by email, so one user's failure
+  never blocks another's job in the same tick.
+- **Caught in review:** `.claude/settings.json` denied reads of the fixed path
+  `persona/persona.md` so Claude Code could never see the owner's private
+  persona. Renaming that file to `persona/<email>.md` would have silently
+  defeated that deny rule (an unpredictable filename it can't match). Fixed by
+  denying `persona/*@*.md` instead — matches every per-user persona file (an
+  email always contains `@`) without matching `persona-template.md`.
+
 ## 2026-12-08: mobile top bar no longer shifts ~1.5px when the drawer opens
 
 Not a spec deviation; a cosmetic fix to stock LibreChat v0.8.9 behaviour

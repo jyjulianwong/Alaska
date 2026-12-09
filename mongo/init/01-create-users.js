@@ -2,13 +2,21 @@
 // image's /docker-entrypoint-initdb.d hook), authenticated as the root user.
 // Changing a password later: see ops/restore.md "Rotating Mongo passwords".
 //
+// Multi-user: every registered LibreChat account gets its own digest, notes, space
+// and memory (src/alaska/librechat/db.py:all_user_emails) — there is no separate
+// "owner" role. These roles are per-collection, not per-user-document, because
+// Mongo has no document-level RBAC; the actual per-user boundary is enforced in
+// application code (every write/read is keyed by the email LibreChat forwards or
+// the digest discovers), not by these grants.
+//
 // Least privilege per client:
 //   librechat      readWrite on LibreChat              (the app)
 //   alaska_digest  find on LibreChat, insert/update on memoryentries, update on
-//                  conversations (the scheduler: reads chats, writes `yesterday`/
-//                  `this_week`/`now`, prefixes chat titles with their date)
+//                  conversations (the scheduler: reads every user's chats, writes
+//                  their `yesterday`/`this_week`/`now`, prefixes chat titles with
+//                  their date)
 //   alaska_space   find on users, find/insert/update on memoryentries
-//                  (space-mcp: writes the `space` memory entry)
+//                  (space-mcp: writes each user's own `space` memory entry)
 //   alaska_backup  built-in `backup` role               (ops/backup.sh mongodump)
 
 const env = process.env;

@@ -11,10 +11,11 @@ from alaska.space.default import digest_of, parse_default_space
 from alaska.space.state import SpaceError, apply_changes, parse_path, render
 from alaska.space.store import SpaceStore
 from alaska.space_mcp.server import build_server
-from tests.conftest import PERSONA_FILES
+from tests.conftest import PERSONA_FILES, TEST_USER_EMAIL
 from tests.mcp_harness import call_tools, free_port, serving
 
 NOW = datetime(2026, 11, 27, 14, 5, tzinfo=UTC)
+USER_HEADERS = {"X-Alaska-User-Email": TEST_USER_EMAIL}
 
 PERSONA = """# Who you are
 Someone.
@@ -219,21 +220,24 @@ def test_store_reset(tmp_path: Path) -> None:
 
 class FakeMemory:
     def __init__(self, fail: bool = False) -> None:
-        self.values: list[str] = []
+        self.values: list[tuple[str, str]] = []
         self.fail = fail
 
-    def write(self, value: str) -> None:
+    def write(self, value: str, user_email: str) -> None:
         if self.fail:
             raise ConnectionError("mongo down")
-        self.values.append(value)
+        self.values.append((value, user_email))
 
 
 def _settings(tmp_path: Path, port: int) -> Settings:
+    persona_dir = tmp_path / "persona"
+    persona_dir.mkdir(exist_ok=True)
+    _persona_path(persona_dir, text=PERSONA).rename(persona_dir / f"{TEST_USER_EMAIL}.md")
     return Settings(
         space_mcp_host="127.0.0.1",
         space_mcp_port=port,
         space_dir=tmp_path / "space",
-        persona_path=_persona_path(tmp_path),
+        persona_dir=persona_dir,
         timezone="Europe/London",
     )
 
@@ -260,6 +264,7 @@ def test_space_server_tools_sync_memory(tmp_path: Path) -> None:
                 ("space_history", {"n": 5}),
                 ("reset_space", {"reason": "owner asked"}),
             ],
+            headers=USER_HEADERS,
         )
     assert tools == {"get_space", "update_space", "reset_space", "space_history"}
     assert updated.startswith("Updated.\n\nYour space right now (last change")
@@ -270,33 +275,70 @@ def test_space_server_tools_sync_memory(tmp_path: Path) -> None:
     assert reset.startswith("Reset to default.")
     # Memory was written on every change (and on get_space), latest = reset default.
     assert len(memory.values) == 3
-    assert "lighting: on" in memory.values[-1]
+    assert "lighting: on" in memory.values[-1][0]
+    assert all(email == TEST_USER_EMAIL for _, email in memory.values)
 
 
 def test_space_server_reports_memory_sync_failure(tmp_path: Path) -> None:
     port = free_port()
-    mcp, store, _ = build_server(_settings(tmp_path, port), FakeMemory(fail=True), now=lambda: NOW)
+    settings = _settings(tmp_path, port)
+    mcp, store_for, _ = build_server(settings, FakeMemory(fail=True), now=lambda: NOW)
     with serving(mcp, port) as url:
         _, (text,) = call_tools(
-            url, [("update_space", {"set": ["a = b"], "reason": "x", "by": "owner"})]
+            url,
+            [("update_space", {"set": ["a = b"], "reason": "x", "by": "owner"})],
+            headers=USER_HEADERS,
         )
     assert "warning: saved, but the memory entry couldn't be updated" in text
-    assert store.current().space["a"] == "b"  # the change itself still landed
+    assert store_for(TEST_USER_EMAIL).current().space["a"] == "b"  # the change itself still landed
 
 
 class UnregisteredMemory:
-    def write(self, value: str) -> None:
-        from alaska.librechat.db import OwnerNotFoundError
+    def write(self, value: str, user_email: str) -> None:
+        from alaska.librechat.db import UserNotFoundError
 
-        raise OwnerNotFoundError("no LibreChat account yet")
+        raise UserNotFoundError("no LibreChat account yet")
 
 
 def test_space_server_before_registration_is_a_note_not_a_warning(tmp_path: Path) -> None:
     port = free_port()
-    mcp, store, _ = build_server(_settings(tmp_path, port), UnregisteredMemory(), now=lambda: NOW)
+    settings = _settings(tmp_path, port)
+    mcp, store_for, _ = build_server(settings, UnregisteredMemory(), now=lambda: NOW)
     with serving(mcp, port) as url:
         _, (text,) = call_tools(
-            url, [("update_space", {"set": ["a = b"], "reason": "x", "by": "owner"})]
+            url,
+            [("update_space", {"set": ["a = b"], "reason": "x", "by": "owner"})],
+            headers=USER_HEADERS,
         )
-    assert "note: saved; it reaches memory once the owner's account exists" in text
-    assert store.current().space["a"] == "b"
+    assert "note: saved; it reaches memory once your account exists" in text
+    assert store_for(TEST_USER_EMAIL).current().space["a"] == "b"
+
+
+def test_space_server_fails_closed_without_header(tmp_path: Path) -> None:
+    port = free_port()
+    mcp, _, _ = build_server(_settings(tmp_path, port), FakeMemory(), now=lambda: NOW)
+    with serving(mcp, port) as url:
+        _, (text,) = call_tools(url, [("get_space", {})])  # no headers at all
+    assert text.startswith("error:") and "X-Alaska-User-Email" in text
+
+
+def test_space_server_two_users_are_isolated(tmp_path: Path) -> None:
+    port = free_port()
+    settings = _settings(tmp_path, port)
+    other_email = "other@example.com"
+    _persona_path(settings.persona_dir, text=PERSONA.replace("lighthouse", "houseboat")).rename(
+        settings.persona_dir / f"{other_email}.md"
+    )
+    memory = FakeMemory()
+    mcp, _, _ = build_server(settings, memory, now=lambda: NOW)
+    with serving(mcp, port) as url:
+        _, (mine,) = call_tools(
+            url,
+            [("update_space", {"set": ["lighting = off"], "reason": "x", "by": "owner"})],
+            headers=USER_HEADERS,
+        )
+        _, (theirs,) = call_tools(
+            url, [("get_space", {})], headers={"X-Alaska-User-Email": other_email}
+        )
+    assert "lighting: off" in mine
+    assert "place: houseboat" in theirs and "lighting: off" not in theirs

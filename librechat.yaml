@@ -342,6 +342,12 @@ mcpSettings:
     - "context-mcp:8001"
     - "space-mcp:8002"
 
+# Every server below is multi-user: LibreChat forwards the caller's own email on
+# every call via the `X-Alaska-User-Email` header (never a shared secret, just an
+# identity LibreChat refreshes before each call), and each server fails the call
+# outright if it's missing — see src/alaska/common/mcp_app.py:caller_email.
+# `requiresOAuth: false` is required alongside a static `headers` block: without
+# it, LibreChat's OAuth auto-detection can misclassify these servers.
 mcpServers:
   notes:
     type: streamable-http
@@ -351,6 +357,9 @@ mcpServers:
     timeout: 30000
     initTimeout: 15000
     serverInstructions: true
+    requiresOAuth: false
+    headers:
+      X-Alaska-User-Email: "{{LIBRECHAT_USER_EMAIL}}"
 
   # The assistant's surroundings (src/alaska/space_mcp). Its current state is
   # already in memory (`space`); these tools change it.
@@ -362,9 +371,12 @@ mcpServers:
     timeout: 20000
     initTimeout: 15000
     serverInstructions: true
+    requiresOAuth: false
+    headers:
+      X-Alaska-User-Email: "{{LIBRECHAT_USER_EMAIL}}"
 
-  # Local time and weather (src/alaska/context_mcp). The assistant's home location
-  # is set in persona/persona.md; the model passes it to these tools.
+  # Local time and weather (src/alaska/context_mcp). Each user's home location is
+  # set in their own persona/<email>.md; the model passes it to these tools.
   context:
     type: streamable-http
     url: "http://context-mcp:8001/mcp"
@@ -373,6 +385,9 @@ mcpServers:
     timeout: 20000
     initTimeout: 15000
     serverInstructions: true
+    requiresOAuth: false
+    headers:
+      X-Alaska-User-Email: "{{LIBRECHAT_USER_EMAIL}}"
 
 # ---------------------------------------------------------------------------
 # Web search (spec 5.5) — see CHANGELOG for why this is LibreChat's tool rather

@@ -3,24 +3,28 @@
 Registered in librechat.yaml under `mcpServers.context` as
 `http://context-mcp:8001/mcp`. Unlike notes-mcp it needs outbound internet (Open-Meteo),
 so its container is on both the internal and egress networks. It holds no data and
-mounts only the persona, read-only.
+mounts only persona/ (one `<email>.md` per user), read-only.
 
-The assistant's home is the `Home:` line in persona/persona.md (mounted read-only);
-a call without `location` means home. ALASKA_HOME_LOCATION overrides it if set. The
-always-in-context `now` memory entry (alaska.context.now) covers the common case;
-these tools are for the exact minute, other places, and longer forecasts.
+Each user's home is the `Home:` line in their own persona/<email>.md, picked by the
+`X-Alaska-User-Email` header LibreChat forwards on every call (common/mcp_app.py:
+caller_email); a call without `location` means that user's home. ALASKA_HOME_LOCATION
+overrides it for everyone at once, if set. The always-in-context `now` memory entry
+(alaska.context.now) covers the common case; these tools are for the exact minute,
+other places, and longer forecasts.
 """
 
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 
 from alaska.common.logging import configure_logging
-from alaska.common.mcp_app import new_server
+from alaska.common.mcp_app import caller_email, new_server
 from alaska.common.settings import Settings, get_settings
+from alaska.common.user_paths import user_persona_path
 from alaska.context.clock import describe_time
 from alaska.context.geo import Geocoder, LocationError, Place
 from alaska.context.home import HomeLocationError, home_location
@@ -59,11 +63,12 @@ def build_server(
         "alaska-context", INSTRUCTIONS, settings.context_mcp_host, settings.context_mcp_port
     )
 
-    async def resolve(location: str) -> Place:
+    async def resolve(location: str, user_email: str) -> Place:
         query = location.strip()
         if not query:
             try:
-                query = home_location(settings.home_location, settings.persona_path)
+                persona_path = user_persona_path(settings.persona_dir, user_email)
+                query = home_location(settings.home_location, persona_path)
             except HomeLocationError as exc:
                 raise LocationError(
                     f"no location given and no home configured ({exc}); pass 'City, Country'"
@@ -71,27 +76,28 @@ def build_server(
         return await geocoder.resolve(query)
 
     @mcp.tool()
-    async def get_local_time(location: str = "") -> str:
+    async def get_local_time(ctx: Context[Any, Any, Any], location: str = "") -> str:
         """Current local date, time, timezone and ISO week for a place.
 
         Args:
             location: "City, Country" (e.g. "Tokyo, Japan") or "lat,lon". Omit for home.
         """
         try:
-            place = await resolve(location)
+            email = caller_email(ctx)
+            place = await resolve(location, email)
             if not place.timezone:
                 # Raw coordinates: the forecast API resolves the timezone for us.
                 data = await weather.forecast(place, 1)
                 place = Place(place.name, place.latitude, place.longitude, data["timezone"])
             return describe_time(place.name, place.timezone, now())
-        except LocationError as exc:
+        except (LocationError, ValueError) as exc:
             return f"error: {exc}"
         except httpx.HTTPError as exc:
             logger.warning("time lookup failed", extra={"data": {"error": str(exc)}})
             return "error: location service unavailable, try again shortly"
 
     @mcp.tool()
-    async def get_weather(location: str = "", days: int = 1) -> str:
+    async def get_weather(ctx: Context[Any, Any, Any], location: str = "", days: int = 1) -> str:
         """Current weather, the next few hours, and a daily forecast for a place.
 
         Args:
@@ -100,10 +106,11 @@ def build_server(
         """
         days = max(1, min(int(days), MAX_DAYS))
         try:
-            place = await resolve(location)
+            email = caller_email(ctx)
+            place = await resolve(location, email)
             data = await weather.forecast(place, days)
             return format_forecast(place.name, data, days)
-        except LocationError as exc:
+        except (LocationError, ValueError) as exc:
             return f"error: {exc}"
         except httpx.HTTPError as exc:
             logger.warning("weather lookup failed", extra={"data": {"error": str(exc)}})
@@ -117,7 +124,9 @@ def main() -> None:
     configure_logging(settings.log_level)
     logger.info(
         "starting context-mcp",
-        extra={"data": {"port": settings.context_mcp_port, "persona": str(settings.persona_path)}},
+        extra={
+            "data": {"port": settings.context_mcp_port, "persona_dir": str(settings.persona_dir)}
+        },
     )
     build_server(settings).run(transport="streamable-http")
 

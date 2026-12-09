@@ -65,6 +65,11 @@ needs egress, to fetch weather; it holds no data). `mongodb`, `notes-mcp` and
 by default, so `librechat.yaml` exempts exactly `notes-mcp:8000`,
 `context-mcp:8001` and `space-mcp:8002` (`mcpSettings.allowedAddresses`).
 
+**Multi-user, one shared set of containers.** There is no per-user container or
+port: every MCP server serves every registered user, scoped on each call by the
+`X-Alaska-User-Email` header LibreChat forwards (`{{LIBRECHAT_USER_EMAIL}}`, refreshed
+before every call) — see §7.
+
 ---
 
 ## 2. A chat turn
@@ -206,6 +211,8 @@ flowchart LR
 | The persona never contains the date or time, nor LibreChat's `{{current_datetime}}`-style variables | The persona is the cache-marked prefix of every prompt. LibreChat (v0.8.9 `agents/initialize.ts`) moves instructions containing a time variable *wholesale* into the uncached dynamic tail. Live context goes in the `now` memory entry instead, which LibreChat already places in that tail. |
 | The home location is read from the persona file | One place to set it: the model reads `Home:` in its instructions; `context/home.py` parses the same line for the refresher and the tools (`ALASKA_HOME_LOCATION` overrides). `tests/test_now.py` fails if the line stops parsing. |
 | Note paths are built only by `common/notes_paths.py`, from parsed `date` / `IsoWeek` values | Caller strings are never joined onto `notes_dir`, so path traversal can't happen. `NotesStore._read` also refuses anything resolving outside the notes directory, such as a symlink. |
+| Every per-user path is built only by `common/user_paths.py`, from `parse_user_email`'s output | Same rule, extended with the user dimension: `notes/<email>`, `space/<email>`, `persona/<email>.md` are never built from an unvalidated caller string. |
+| Every `notes-mcp`/`context-mcp`/`space-mcp` tool fails closed without a valid `X-Alaska-User-Email` header | `common/mcp_app.py:caller_email` is the one place identity enters any of these servers. There is no default user: a missing or malformed header is a plain `"error: ..."` string, never silently someone else's data. |
 | `pipeline.py` talks to the DB and the model only through `Protocol`s | Tests drive the whole pipeline with fakes. |
 | No `print()`; JSON logs only (`common/logging.py`) | `docker compose logs … \| jq`. |
 
@@ -252,6 +259,10 @@ chats are digested on Tuesday morning.
 
 ## 5. Data formats
 
+Every path below is per user: `notes/<email>/...`, `space/<email>/...`,
+`persona/<email>.md`, built only from a `parse_user_email`-validated email
+(`common/user_paths.py`) — never from a shared, flat tree.
+
 ### Daily note: `daily/YYYY-MM-DD.md`
 
 Front matter is written by the job, not the model, so it's always well-formed:
@@ -284,7 +295,7 @@ reaches memory until the owner confirms it in chat or adds it in the UI.
 
 | Field | Value written by the job |
 |---|---|
-| `userId` | the owner's `users._id` (looked up by `ALASKA_OWNER_EMAIL`) |
+| `userId` | that user's `users._id` (looked up by their email: `LibreChatDB.user_id`) |
 | `key` | `yesterday` or `this_week` |
 | `value` | e.g. `Thu 26 Nov 2026: The owner…` / `Week 2026-W48 (Mon 23 Nov–Thu 26 Nov 2026): …` |
 | `tokenCount` | `len(tiktoken o200k_base.encode(value))`, as LibreChat's `countTokens` |
@@ -313,10 +324,11 @@ reaches memory until the owner confirms it in chat or adds it in the UI.
 | Concern | Control |
 |---|---|
 | Public exposure | None: no port forwarding, no Funnel. LibreChat binds `127.0.0.1:3080`; Tailscale Serve is the only way in. A Tailscale ACL limits access to the owner's devices. |
-| Accounts | Registration closed after the owner signs up. Strong, unique password. No social login, no password reset. Reachable only from your own tailnet devices. |
-| Mongo | Auth on. Not published, and on the internal network only. Four least-privilege users (`mongo/init/01-create-users.js`): `librechat` (readWrite on the app DB), `alaska_digest` (find on the app DB, insert/update on `memoryentries`), `alaska_space` (find on `users`, find/insert/update on `memoryentries`), `alaska_backup` (the built-in `backup` role). |
-| Containers | ALASKA's containers run as a non-root uid with `read_only: true`, `cap_drop: ALL` and `no-new-privileges`. They get only the env vars they need, never the whole `.env`. notes-mcp mounts the notes read-only. context-mcp holds no data and mounts only `persona/` read-only (for the home location); it sends Open-Meteo only a place name or coordinates. space-mcp has no internet; it mounts `persona/` read-only and `/data/space` read-write. |
-| Secrets and personal data | `.env` and `persona/persona.md` are git-ignored; `.env` is mode 600. Only the public-safe `persona-template.md` is committed. gitleaks runs in CI. |
+| Accounts | Registration closed once the owner and any other users have signed up. Strong, unique password per account. No social login, no password reset. Reachable only from your own tailnet devices. Multi-user: every registered account gets its own full ALASKA automatically (notes, space, memory, persona) — closed registration is the only gate on who that is. |
+| Multi-user isolation | Every `notes-mcp`/`context-mcp`/`space-mcp` tool call is scoped by the `X-Alaska-User-Email` header LibreChat forwards (`{{LIBRECHAT_USER_EMAIL}}`, refreshed before each call; `requiresOAuth: false` set alongside it in `librechat.yaml`). `common/mcp_app.py:caller_email` validates it and is the one place identity enters any of these servers; a missing or malformed header fails the call, with no default user to fall back to. All three servers stay on the internal Docker network only, so this header can't be forged from outside it. |
+| Mongo | Auth on. Not published, and on the internal network only. Four least-privilege users (`mongo/init/01-create-users.js`): `librechat` (readWrite on the app DB), `alaska_digest` (find on the app DB, insert/update on `memoryentries`), `alaska_space` (find on `users`, find/insert/update on `memoryentries`), `alaska_backup` (the built-in `backup` role). These grants are per-collection, not per-user-document — Mongo has no document-level RBAC — so the actual per-user boundary is enforced in application code, keyed by the email LibreChat forwards or the digest discovers (`LibreChatDB.all_user_emails`), not by these roles. |
+| Containers | ALASKA's containers run as a non-root uid with `read_only: true`, `cap_drop: ALL` and `no-new-privileges`. They get only the env vars they need, never the whole `.env`. notes-mcp mounts the notes root read-only (one subdirectory per user). context-mcp holds no data and mounts only `persona/` read-only (one `<email>.md` per user, for each one's home location); it sends Open-Meteo only a place name or coordinates. space-mcp has no internet; it mounts `persona/` read-only and `/data/space` read-write (again, one subdirectory per user). |
+| Secrets and personal data | `.env` and every `persona/<email>.md` are git-ignored; `.env` is mode 600. Only the public-safe `persona-template.md` is committed. gitleaks runs in CI. `.claude/settings.json` denies Claude Code reads of `persona/*@*.md` (every per-user persona file necessarily contains `@`) as well as the legacy `persona/persona.md`. |
 | Backups | Daily Mongo dumps on the Mac (`mongo-dump` service) only. No off-site backup out of the box, and no cloud credentials of any kind on the Mac or in CI; set up your own off-site backup if you want one. |
 | Sensitive identifiers | Every prompt (persona, memory agent, summariser, digest, refresh) forbids storing them and tells the model to redact. |
 | Spend | Separate OpenRouter keys for chat and digest, each with a monthly limit. The digest logs month-to-date spend. |
@@ -327,18 +339,21 @@ reaches memory until the owner confirms it in chat or adds it in the UI.
 
 | I want to… | Look at |
 |---|---|
-| Correct or delete what ALASKA remembers | README → "Editing your agent's memory" (notes are files under `ALASKA_DATA_ROOT_DIR/notes`; facts in the Memories panel) |
-| Change the personality | Your private `persona/persona.md` (git-ignored; from `persona-template.md`), then paste it into the agent's Instructions: README → "Updating your agent's persona" |
-| Improve the persona for everyone | `persona/persona-template.md` (committed, so keep it public-safe), then merge into your copy by hand |
+| Correct or delete what ALASKA remembers | README → "Editing your agent's memory" (notes are files under `ALASKA_DATA_ROOT_DIR/notes/<your-email>`; facts in the Memories panel) |
+| Change a user's personality | Their private `persona/<email>.md` (git-ignored; from `persona-template.md`), then paste it into their agent's Instructions: README → "Updating your agent's persona" |
+| Improve the persona for everyone | `persona/persona-template.md` (committed, so keep it public-safe), then merge into each user's copy by hand |
+| Add another user | README → "Adding another user" |
+| Change how MCP calls are scoped per user | `common/mcp_app.py:caller_email` (reads `X-Alaska-User-Email`), `common/user_paths.py` (validates the email, builds its path); `librechat.yaml`'s `mcpServers.*.headers` |
+| Change which users get a digest/space/persona at all | `src/alaska/librechat/db.py:all_user_emails` (reads LibreChat's `users` collection) — there's no separate allow-list; closed registration is the actual gate |
 | Change models | `librechat.yaml` (`endpoints`, `memory.agent`, `summarization`) and the agent; `ALASKA_DIGEST_MODEL` |
 | Change what memory may hold | `librechat.yaml` `memory.validKeys` and `memory.agent.instructions` |
 | Change how long chats are summarised | `librechat.yaml` `summarization` and the agent's *Max context tokens* |
 | Change the digest wording | `src/alaska/digest/prompts/*.md` |
 | Fix the job after a LibreChat upgrade | `src/alaska/librechat/db.py`, `tests/test_librechat_db.py` |
-| Change the assistant's default space | The YAML under "# Your space" in `persona/persona.md` (re-paste into the agent; `docker compose restart space-mcp`; the live space re-baselines to it) |
+| Change a user's default space | The YAML under "# Your space" in their `persona/<email>.md` (re-paste into their agent; no restart needed — the live space re-baselines to it lazily, on their next call) |
 | Change how the space is stored or rendered | `src/alaska/space/` (`state.py` pure logic, `store.py` persistence, `default.py` persona parsing); size cap `ALASKA_SPACE_MAX_CHARS` |
 | Add an MCP tool | Logic and tests in the server's own module (`notes_mcp/notes.py`, `context_mcp/*.py`), then the `@mcp.tool()` wrapper in its `server.py` |
-| Change the assistant's location | `persona/persona.md` → "Where you are" → *Home*; re-paste into the agent (or set `ALASKA_HOME_LOCATION` temporarily) |
+| Change a user's location | Their `persona/<email>.md` → "Where you are" → *Home*; re-paste into their agent (or set `ALASKA_HOME_LOCATION` temporarily, which overrides every user's home at once) |
 | Change what's always in context about "now" | `src/alaska/context/now.py` and `weather.py:format_brief` (keep it small: it's in every request); refresh interval in `digest/scheduler.py` |
 | Change weather units | `ALASKA_TEMPERATURE_UNIT`, `ALASKA_WIND_SPEED_UNIT` in `.env` |
 | Change the schedule | `digest/scheduler.py` (intervals) and `ALASKA_DIGEST_AFTER_HOUR`; the `scheduler` service in `docker-compose.override.yml` |

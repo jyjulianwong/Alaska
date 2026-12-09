@@ -19,7 +19,11 @@ htmlcov/
 .DS_Store
 
 # Project
-# Your real persona: personal, never committed. Template: persona/persona-template.md
+# Every user's real persona: personal, never committed. Template:
+# persona/persona-template.md. Multi-user: one file per user, named by their
+# email (always contains "@", which persona-template.md never does), plus the
+# legacy single-user filename for any not-yet-migrated checkout.
+persona/*@*.md
 persona/persona.md
 AGENTS.md
 CLAUDE.md

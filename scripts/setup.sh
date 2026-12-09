@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # One-time (and safe to re-run) local setup on the Mac that hosts ALASKA:
-#   1. persona/persona.md from the template, if you don't have one yet
+#   1. persona/<ALASKA_AGENT_OWNER_EMAIL>.md from the template, if you don't have
+#      one yet and that email is already set in .env (each later user does the
+#      same for themselves by hand: README → "Adding another user")
 #   2. .env, with every generated secret filled (generate_secrets.sh)
 #   3. UID, GID and ALASKA_DATA_ROOT_DIR in .env, if empty
 #   4. the data folders
@@ -29,11 +31,21 @@ set_if_empty() {
 }
 
 echo "==> Persona"
-if [[ -f persona/persona.md ]]; then
-  echo "  persona/persona.md exists (yours, git-ignored); left alone"
+OWNER_EMAIL=""
+if [[ -f .env ]]; then
+  # `|| true`: grep finding no match (the common case: first run, before this is
+  # set) exits 1, which under `pipefail` would kill this script right here via
+  # `set -e` — silently. The actual "not set yet" handling is below.
+  OWNER_EMAIL="$(grep -E '^ALASKA_AGENT_OWNER_EMAIL=.+' .env | tail -n 1 | cut -d= -f2- || true)"
+fi
+if [[ -z "$OWNER_EMAIL" ]]; then
+  echo "  ALASKA_AGENT_OWNER_EMAIL isn't set in .env yet; skipping for now."
+  echo "  Set it, then re-run scripts/setup.sh to create persona/<your-email>.md."
+elif [[ -f "persona/$OWNER_EMAIL.md" ]]; then
+  echo "  persona/$OWNER_EMAIL.md exists (yours, git-ignored); left alone"
 else
-  cp persona/persona-template.md persona/persona.md
-  echo "  created persona/persona.md from the template; edit it to make it yours"
+  cp persona/persona-template.md "persona/$OWNER_EMAIL.md"
+  echo "  created persona/$OWNER_EMAIL.md from the template; edit it to make it yours"
 fi
 
 echo
@@ -45,7 +57,7 @@ set_if_empty .env UID "$(id -u)"
 set_if_empty .env GID "$(id -g)"
 set_if_empty .env ALASKA_DATA_ROOT_DIR "$DEFAULT_DATA_ROOT_DIR"
 
-DATA_ROOT_DIR="$(grep -E '^ALASKA_DATA_ROOT_DIR=' .env | tail -n 1 | cut -d= -f2-)"
+DATA_ROOT_DIR="$(grep -E '^ALASKA_DATA_ROOT_DIR=' .env | tail -n 1 | cut -d= -f2- || true)"
 case "$DATA_ROOT_DIR" in
   "$HOME/Desktop"* | "$HOME/Documents"* | *"Mobile Documents"* | *iCloud*)
     echo
@@ -57,7 +69,9 @@ esac
 
 echo
 echo "==> Data folders in $DATA_ROOT_DIR"
-for dir in mongo space notes/daily notes/weekly backups/mongo \
+# notes/ and space/ are just created empty here: each user's own subdirectory
+# (notes/<email>, space/<email>) is created on their first digest/space change.
+for dir in mongo space notes backups/mongo \
   librechat/images librechat/uploads librechat/logs librechat/skill; do
   mkdir -p "$DATA_ROOT_DIR/$dir"
 done
@@ -81,8 +95,12 @@ fi
 cat <<EOF
 
 Next:
-  1. Edit persona/persona.md (voice, Home:, default space).
-  2. In .env set OPENROUTER_KEY, ALASKA_OPENROUTER_API_KEY and ALASKA_OWNER_EMAIL
-     (and DOMAIN_CLIENT / DOMAIN_SERVER once Tailscale gives you a URL).
+  1. In .env set OPENROUTER_KEY, ALASKA_OPENROUTER_API_KEY and ALASKA_AGENT_OWNER_EMAIL
+     (and DOMAIN_CLIENT / DOMAIN_SERVER once Tailscale gives you a URL), then
+     re-run scripts/setup.sh if persona/<your-email>.md wasn't created above.
+  2. Edit persona/<your-email>.md (voice, Home:, default space).
   3. docker compose up -d --build
+  4. Register with ALASKA_AGENT_OWNER_EMAIL, create your Agent in the LibreChat UI
+     with that file's contents as its Instructions. README → "Adding another
+     user" covers giving someone else their own ALASKA.
 EOF
