@@ -29,9 +29,14 @@ no front matter, no preamble):
   re-attribute a name between the owner and the assistant.
 
 Rules:
-- Only use what the daily notes say. Never invent or embellish.
-- Prefer specifics: names, numbers, dates.
-- British English, third person, past tense.
+- In every section, attribute each name to whoever actually said it. A name the
+  Owner used about themselves belongs to the owner; a name the Assistant used for
+  itself, or to address the owner, belongs to the assistant. Never swap the two,
+  and never write a sentence like "the owner calls the assistant X" when X is a
+  name the owner uses for themselves (or vice versa).
+- Be factual. Only write what the daily digests state. Never invent or embellish.
+- Prefer specifics: names, numbers, dates, places, product names, prices.
+- Write in American English, third person ("The owner…"), past tense.
 - If a section has nothing, write a single bullet "- None".
 - Keep the whole note under about 500 words.
 - NEVER include sensitive identifiers (government ID, NI, passport, bank account,

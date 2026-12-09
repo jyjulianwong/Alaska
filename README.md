@@ -138,7 +138,7 @@ sequenceDiagram
         D->>N: append "New facts" to inbox.md
     end
     opt yesterday was a Sunday
-        D->>OR: weekly_rollup prompt + that ISO week's dailies
+        D->>OR: weekly_digest prompt + that ISO week's dailies
         D->>N: weekly/YYYY-Www.md
     end
     D->>OR: memory_refresh prompt (two calls: 150 and 200 words)
@@ -168,7 +168,7 @@ sequenceDiagram
 │   ├── space_mcp/                # space MCP server (get/update/reset/history)
 │   ├── librechat/                # db.py: ALL LibreChat schema knowledge + memory writes
 │   └── digest/                   # digest + scheduler: pipeline.py, scheduler.py, openrouter.py,
-│       └── prompts/              #   CLI (__main__.py); daily_digest, weekly_rollup, memory_refresh
+│       └── prompts/              #   CLI (__main__.py); daily_digest, weekly_digest, memory_refresh
 ├── docker/                       # one Dockerfile per image: notes-mcp, context-mcp,
 │                                 #   space-mcp, digest (also runs the scheduler)
 ├── mongo/init/                   # first-start Mongo users (least privilege per client)

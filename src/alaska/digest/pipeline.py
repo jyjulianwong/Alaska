@@ -134,7 +134,7 @@ class Digester:
         user = f"ISO week {week} ({_span(week)})\n\n" + "\n\n".join(
             f"# {day.isoformat()} ({day:%A})\n\n{body}" for day, body in dailies
         )
-        body = self._llm.complete(load_prompt("weekly_rollup"), user, max_tokens=1600)
+        body = self._llm.complete(load_prompt("weekly_digest"), user, max_tokens=1600)
         front = render_front_matter({"week": str(week), "type": "weekly", "days": len(dailies)})
         path = weekly_path(notes_dir, week)
         _write(path, f"{front}{_strip_front_matter(body)}\n")

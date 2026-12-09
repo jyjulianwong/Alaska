@@ -79,7 +79,7 @@ assistant/
 │   ├─ digest.py                 # nightly + weekly
 │   └─ prompts/
 │       ├─ daily_digest.md
-│       ├─ weekly_rollup.md
+│       ├─ weekly_digest.md
 │       └─ memory_refresh.md
 ├─ ops/
 │   ├─ backup.sh

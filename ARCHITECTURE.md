@@ -237,7 +237,7 @@ flowchart TD
     WD --> INBOX["upsert '## YYYY-MM-DD' in inbox.md<br/>from 'New facts' (skip 'None')"]
     SKIP --> SUN
     INBOX --> SUN{"day is Sunday?"}
-    SUN -- yes --> WK["LLM: weekly_rollup.md over that ISO week's dailies<br/>→ weekly/YYYY-Www.md"]
+    SUN -- yes --> WK["LLM: weekly_digest.md over that ISO week's dailies<br/>→ weekly/YYYY-Www.md"]
     SUN -- no --> MEM
     WK --> MEM["LLM: memory_refresh.md ×2<br/>yesterday ≤150 words · this_week ≤200 words<br/>(each prefixed with its dates)"]
     MEM --> SET["LibreChatDB.set_memory ×2<br/>(o200k tokenCount, upsert)"]

@@ -6,8 +6,8 @@ Rules:
 - Don't re-attribute a name between the owner and the assistant — keep whatever
   the notes already assigned it to.
 - Plain prose, no headings, no bullet points, no preamble ("Here is…").
-- Prioritise, in order: open loops and to-dos, decisions, then topics.
+- Prioritize, in order: open loops and to-dos, decisions, then topics.
 - Keep names, dates and numbers; drop anything trivial.
-- Third person ("The owner…"), British English.
+- Third person ("The owner…"), American English.
 - Only use what the notes say. Never invent.
 - Never include sensitive identifiers (ID, bank or card numbers, passwords, keys).

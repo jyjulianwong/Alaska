@@ -304,7 +304,7 @@ summarization:
     enabled: true
     keepLastAssistants: 3
   prompt: |
-    Summarise the earlier part of this conversation between the owner and their
+    Summarize the earlier part of this conversation between the owner and their
     assistant into a checkpoint the assistant will rely on instead of the original
     messages. Use these headings:
 
