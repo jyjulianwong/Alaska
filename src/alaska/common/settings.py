@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # is only attached to the internal Docker network (docker-compose.override.yml).
     notes_mcp_host: str = "0.0.0.0"
     notes_mcp_port: int = 8000
-    # ~2,000 tokens at ~4 chars/token (spec section 8: cap output per tool call).
+    # ~2,000 tokens at ~4 chars/token: cap output per tool call.
     notes_mcp_max_chars: int = 8000
 
     # context-mcp only (local time + weather). Port 8001 so both MCP servers can

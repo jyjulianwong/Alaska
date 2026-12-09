@@ -21,8 +21,9 @@ models. The custom code is limited to: three small MCP servers (diary notes; loc
 time and weather; the assistant's space), a nightly digest job, and the backup
 scripts.
 
-> Built from the spec in [`docs/SPEC.md`](docs/SPEC.md); every deviation from it, and
-> why, is in [`CHANGELOG.md`](CHANGELOG.md). Code-level detail is in
+> Originally built from the spec in [`docs/SPEC-V1.md`](docs/SPEC-V1.md), kept only as
+> a historical record and no longer authoritative. Every deviation from it, and why,
+> is in [`CHANGELOG.md`](CHANGELOG.md). Code-level detail is in
 > [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
@@ -112,7 +113,7 @@ the notes and memory entries are the source of truth.
 | **Diary notes** | `daily/YYYY-MM-DD.md`, `weekly/YYYY-Www.md`, `inbox.md` | The nightly digest job | ALASKA, via the notes MCP tools, on demand | Forever (backed up) |
 
 Durable facts the digest spots go to `inbox.md`, **not** into memory. You approve
-them (spec 7.4: no auto-writing durable facts in v1). Ask ALASKA "anything in the
+them (no auto-writing durable facts in v1). Ask ALASKA "anything in the
 inbox?" and tell it which to remember.
 
 ### The nightly job
@@ -201,7 +202,7 @@ back to a cheaper model; the chat model is the one that matters for quality.
 
 **Rough cost:** the digest is about $1/month or less. Chat depends on usage: on the
 order of $10–25/month for daily phone use, since the memory agent also runs on
-most messages and summarisation keeps contexts small. **Set a monthly limit on both OpenRouter keys** (spec 13). The digest logs
+most messages and summarisation keeps contexts small. **Set a monthly limit on both OpenRouter keys.** The digest logs
 month-to-date spend on every run.
 
 ---
@@ -404,9 +405,9 @@ doesn't come back, see
 ### 6. Later (optional): video
 
 Not built yet. The chat model, `x-ai/grok-4.20`, has no video input on
-OpenRouter, so spec 5.6 option 1 (send the video to the chat model) needs a
-video-capable chat model first, such as a Gemini model, the spec's preference.
-With Grok, go straight to option 2: a `media-mcp` that uses ffmpeg to extract one frame
+OpenRouter, so sending the video straight to the chat model needs a
+video-capable chat model first, such as a Gemini model. Otherwise, go straight to
+a `media-mcp` that uses ffmpeg to extract one frame
 every 1–2 s (capped at 30 frames) and a Whisper transcript. Record the outcome in
 `CHANGELOG.md`.
 

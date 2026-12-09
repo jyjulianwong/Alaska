@@ -276,7 +276,7 @@ services:
       - ${ALASKA_DATA_ROOT_DIR:?set ALASKA_DATA_ROOT_DIR in .env (scripts/setup.sh does)}/backups/mongo:/dumps
     networks: [internal]
 
-  # Not used in v1 (spec section 9). Disabled rather than deleted so upstream's
+  # Not used in v1. Disabled rather than deleted so upstream's
   # file stays untouched; enable one by removing its `profiles` line here.
   admin-panel:
     profiles: [disabled]

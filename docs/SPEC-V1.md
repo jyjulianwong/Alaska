@@ -1,4 +1,6 @@
-# Personal AI Assistant: Build Spec (LibreChat on a local machine over Tailscale)
+# ALASKA: Architecture Specification
+
+A LibreChat instance on a local machine over Tailscale.
 
 > The original build spec for ALASKA, kept verbatim for reference. Where the build
 > deliberately differs, [`../CHANGELOG.md`](../CHANGELOG.md) says how and why;

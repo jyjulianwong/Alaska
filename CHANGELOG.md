@@ -74,7 +74,7 @@ the sidebar button's centre moves from ~26px to ~27.5px.
 
 ## 2026-12-01: added a public GitHub Pages landing page
 
-Not a deviation from `docs/SPEC.md` (the spec covers the running assistant,
+Not a deviation from `docs/SPEC-V1.md` (the spec covers the running assistant,
 which stays Tailscale-only; this is a static marketing page about the
 project, not a way to reach it). Added `site/` — a hand-written, dependency-free
 HTML/CSS single page (no build step, no JS framework), using ui-ux-pro-max's
@@ -109,7 +109,7 @@ bucket, lock table, CI OIDC role), `scripts/bootstrap.sh`, `ops/backup.sh`,
 unchanged: the `mongo-dump` service's daily dumps plus Time Machine. Stripped
 the now-dead `RESTIC_PASSWORD` generation from `scripts/generate_secrets.sh`
 and the dead `ALASKA_HC_BACKUP_PING_URL` mention from `ops/healthchecks.md`,
-and updated README.md, ARCHITECTURE.md and CLAUDE.md to match. `docs/SPEC.md`
+and updated README.md, ARCHITECTURE.md and CLAUDE.md to match. `docs/SPEC-V1.md`
 is left as the original spec, unchanged.
 
 ## 2026-11-30: switched to Enterprise SaaS (Plus Jakarta Sans)
@@ -675,7 +675,7 @@ Not in the spec; added at the owner's request.
 
 ## 2026-11-27: initial build
 
-First build against [`docs/SPEC.md`](docs/SPEC.md), on LibreChat **v0.8.9**
+First build against [`docs/SPEC-V1.md`](docs/SPEC-V1.md), on LibreChat **v0.8.9**
 (config `1.3.19`). Every deliberate deviation from the spec is listed below, with
 the reason. Spec section numbers are in brackets.
 
@@ -700,7 +700,7 @@ the reason. Spec section numbers are in brackets.
   endpoint to OpenRouter. LibreChat's own key is `OPENROUTER_KEY`, as its docs
   require. The digest uses a **separate** OpenRouter key so it has its own spend
   limit.
-- **The spec is kept in the repo** as `docs/SPEC.md`, so this changelog has
+- **The spec is kept in the repo** as `docs/SPEC-V1.md`, so this changelog has
   something to point at.
 - **Terraform for the backup bucket** (not in the spec). The S3 bucket, its
   lifecycle and policy, and the restic IAM user are code (`terraform/`), deployed
