@@ -1,4 +1,4 @@
-"""FastMCP construction shared by ALASKA's MCP servers (notes-mcp, context-mcp,
+"""FastMCP construction shared by ALASKA's MCP servers (notes-mcp, geolocation-mcp,
 space-mcp).
 
 Only imported by the MCP servers, whose images install the `mcp` package; the digest

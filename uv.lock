@@ -20,14 +20,14 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-context-mcp = [
-    { name = "httpx" },
-    { name = "mcp" },
-]
 digest = [
     { name = "httpx" },
     { name = "pymongo" },
     { name = "tiktoken" },
+]
+geolocation-mcp = [
+    { name = "httpx" },
+    { name = "mcp" },
 ]
 notes-mcp = [
     { name = "mcp" },
@@ -53,9 +53,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx", marker = "extra == 'context-mcp'", specifier = ">=0.27,<1.0" },
     { name = "httpx", marker = "extra == 'digest'", specifier = ">=0.27,<1.0" },
-    { name = "mcp", marker = "extra == 'context-mcp'", specifier = ">=1.20,<2.0" },
+    { name = "httpx", marker = "extra == 'geolocation-mcp'", specifier = ">=0.27,<1.0" },
+    { name = "mcp", marker = "extra == 'geolocation-mcp'", specifier = ">=1.20,<2.0" },
     { name = "mcp", marker = "extra == 'notes-mcp'", specifier = ">=1.20,<2.0" },
     { name = "mcp", marker = "extra == 'space-mcp'", specifier = ">=1.20,<2.0" },
     { name = "pydantic", specifier = ">=2.9,<3.0" },
@@ -66,7 +66,7 @@ requires-dist = [
     { name = "tiktoken", marker = "extra == 'digest'", specifier = ">=0.8,<1.0" },
     { name = "tiktoken", marker = "extra == 'space-mcp'", specifier = ">=0.8,<1.0" },
 ]
-provides-extras = ["notes-mcp", "context-mcp", "space-mcp", "digest"]
+provides-extras = ["notes-mcp", "geolocation-mcp", "space-mcp", "digest"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -43,7 +43,7 @@ flowchart TB
         subgraph compose["Docker Compose (restart: unless-stopped)"]
             API["api: LibreChat v0.8.9<br/>agent · memory · summarisation<br/>web search · image upload"]
             MCP["notes-mcp<br/>custom · read-only"]
-            CTX["context-mcp<br/>custom · time + weather"]
+            CTX["geolocation-mcp<br/>custom · time + weather"]
             SPACE["space-mcp<br/>custom · its surroundings"]
             MONGO[("mongodb 8.0<br/>auth on")]
             SCHED["scheduler<br/>now every 10 min<br/>nightly digest + catch-up"]
@@ -84,7 +84,7 @@ Your MacBook (awake and logged in)
  │   ├─ api          LibreChat  — internal + egress, port 127.0.0.1:3080 only
  │   ├─ mongodb      auth on    — internal only (no route out, not published)
  │   ├─ notes-mcp    custom     — internal only, notes read-only
- │   ├─ context-mcp  custom     — local time + weather, internal + egress, no data
+ │   ├─ geolocation-mcp custom  — local time + weather, internal + egress, no data
  │   ├─ space-mcp    custom     — the assistant's surroundings, internal only
  │   ├─ scheduler    custom     — `now` every 10 min; nightly digest, catches up after sleep
  │   └─ mongo-dump   mongo      — daily dump into the data folder, keeps 14
@@ -164,13 +164,13 @@ sequenceDiagram
 │   ├── common/                   # settings, JSON logging, date/week/path rules, healthchecks
 │   ├── notes_mcp/                # notes MCP server (notes.py logic, server.py wiring)
 │   ├── context/                  # library: geocoding, clock, weather, home, the `now` entry
-│   ├── context_mcp/              # time + weather MCP server
+│   ├── geolocation_mcp/          # time + weather MCP server
 │   ├── space/                    # library: the space tree, persona default, persistent store
 │   ├── space_mcp/                # space MCP server (get/update/reset/history)
 │   ├── librechat/                # db.py: ALL LibreChat schema knowledge + memory writes
 │   └── digest/                   # digest + scheduler: pipeline.py, scheduler.py, openrouter.py,
 │       └── prompts/              #   CLI (__main__.py); daily_digest, weekly_digest, memory_refresh
-├── docker/                       # one Dockerfile per image: notes-mcp, context-mcp,
+├── docker/                       # one Dockerfile per image: notes-mcp, geolocation-mcp,
 │                                 #   space-mcp, digest (also runs the scheduler)
 ├── mongo/init/                   # first-start Mongo users (least privilege per client)
 ├── ops/                          # healthchecks.md, tailscale-acl.hujson (optional),
@@ -242,7 +242,7 @@ ALASKA_NOTES_DIR=tests/fixtures/notes ALASKA_NOTES_MCP_HOST=127.0.0.1 uv run ala
 # → MCP at http://127.0.0.1:8000/mcp, health at /health
 # Try it: npx @modelcontextprotocol/inspector → connect to that URL (streamable HTTP)
 
-ALASKA_CONTEXT_MCP_HOST=127.0.0.1 uv run alaska-context-mcp
+ALASKA_GEOLOCATION_MCP_HOST=127.0.0.1 uv run alaska-geolocation-mcp
 # → MCP at http://127.0.0.1:8001/mcp (calls Open-Meteo live)
 
 ALASKA_SPACE_MCP_HOST=127.0.0.1 ALASKA_SPACE_DIR=/tmp/alaska-space uv run alaska-space-mcp
@@ -309,8 +309,8 @@ Everything runs from the repo folder. Each part ends with what to check.
    - **Model parameters:** *Max context tokens* = `75000`. This drives the
      summarisation trigger.
    - **Capabilities:** *Web Search* on, file upload on.
-   - **MCP tools:** **ALASKA notes** (5), **ALASKA context** (2) and **ALASKA space**
-     (4), all of their tools.
+   - **MCP tools:** **ALASKA Notes** (5), **ALASKA Geolocation** (2) and **ALASKA
+     Space** (4), all of their tools.
 2. Save, then copy the agent's id (`agent_…`). In `librechat.yaml`, **uncomment
    the `modelSpecs:` block** and replace `agent_PASTE_YOUR_ID_HERE` with the id.
    Run `docker compose restart api`, reload the page, and commit the change. (The
@@ -344,8 +344,8 @@ account LibreChat forwards on each call.
 2. `cp persona/persona-template.md persona/<their-email>.md`, then have them (or
    you, with them) edit it: voice, `Home:`, default space.
 3. In the LibreChat UI, create **their own** Agent (Agent Builder), with that
-   file's contents as its Instructions, and the same **ALASKA notes**, **ALASKA
-   context** and **ALASKA space** MCP tools as yours — these are shared tool
+   file's contents as its Instructions, and the same **ALASKA Notes**, **ALASKA
+   Geolocation** and **ALASKA Space** MCP tools as yours — these are shared tool
    *registrations*, not shared data; each call is scoped to whoever's logged in.
    Set it as their default agent (their own Settings, not yours).
 4. That's it — no restart, no edit to `librechat.yaml` or compose. Their `now`

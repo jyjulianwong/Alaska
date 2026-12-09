@@ -32,14 +32,14 @@ class Settings(BaseSettings):
     # ~2,000 tokens at ~4 chars/token: cap output per tool call.
     notes_mcp_max_chars: int = 8000
 
-    # context-mcp only (local time + weather). Port 8001 so both MCP servers can
+    # geolocation-mcp only (local time + weather). Port 8001 so both MCP servers can
     # run side by side outside Docker too.
-    context_mcp_host: str = "0.0.0.0"
-    context_mcp_port: int = 8001
+    geolocation_mcp_host: str = "0.0.0.0"
+    geolocation_mcp_port: int = 8001
     # Directory of one `<email>.md` per registered user (common/user_paths.py:
     # user_persona_path), each from persona/persona-template.md — mounted read-only
-    # into context-mcp, space-mcp and digest by Compose. The assistant's home for a
-    # given user is that user's `Home:` line (context/home.py).
+    # into geolocation-mcp, space-mcp and digest by Compose. The assistant's home
+    # for a given user is that user's `Home:` line (context/home.py).
     persona_dir: Path = Path("persona")
     # Optional override of every user's Home line at once — for when the whole
     # household is travelling, not a per-user setting.

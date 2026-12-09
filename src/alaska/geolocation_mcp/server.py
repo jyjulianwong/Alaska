@@ -1,9 +1,9 @@
-"""MCP server for situational context: local time and weather anywhere.
+"""Geolocation MCP server: local time and weather anywhere.
 
-Registered in librechat.yaml under `mcpServers.context` as
-`http://context-mcp:8001/mcp`. Unlike notes-mcp it needs outbound internet (Open-Meteo),
-so its container is on both the internal and egress networks. It holds no data and
-mounts only persona/ (one `<email>.md` per user), read-only.
+Registered in librechat.yaml under `mcpServers.geolocation` as
+`http://geolocation-mcp:8001/mcp`. Unlike notes-mcp it needs outbound internet
+(Open-Meteo), so its container is on both the internal and egress networks. It
+holds no data and mounts only persona/ (one `<email>.md` per user), read-only.
 
 Each user's home is the `Home:` line in their own persona/<email>.md, picked by the
 `X-Alaska-User-Email` header LibreChat forwards on every call (common/mcp_app.py:
@@ -49,7 +49,7 @@ def build_server(
 ) -> FastMCP:
     client = http or httpx.AsyncClient(
         timeout=httpx.Timeout(10.0, connect=5.0),
-        headers={"User-Agent": "alaska-context-mcp"},
+        headers={"User-Agent": "alaska-geolocation-mcp"},
     )
     geocoder = Geocoder(client, settings.open_meteo_geocoding_url)
     weather = WeatherClient(
@@ -60,7 +60,10 @@ def build_server(
         cache_seconds=settings.weather_cache_seconds,
     )
     mcp = new_server(
-        "alaska-context", INSTRUCTIONS, settings.context_mcp_host, settings.context_mcp_port
+        "alaska-geolocation",
+        INSTRUCTIONS,
+        settings.geolocation_mcp_host,
+        settings.geolocation_mcp_port,
     )
 
     async def resolve(location: str, user_email: str) -> Place:
@@ -123,9 +126,12 @@ def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     logger.info(
-        "starting context-mcp",
+        "starting geolocation-mcp",
         extra={
-            "data": {"port": settings.context_mcp_port, "persona_dir": str(settings.persona_dir)}
+            "data": {
+                "port": settings.geolocation_mcp_port,
+                "persona_dir": str(settings.persona_dir),
+            }
         },
     )
     build_server(settings).run(transport="streamable-http")

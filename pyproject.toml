@@ -14,9 +14,9 @@ dependencies = [
 notes-mcp = [
     "mcp>=1.20,<2.0",
 ]
-# Installed by the context-mcp container only (local time + weather). Needs
+# Installed by the geolocation-mcp container only (local time + weather). Needs
 # outbound internet (Open-Meteo); holds no data.
-context-mcp = [
+geolocation-mcp = [
     "httpx>=0.27,<1.0",
     "mcp>=1.20,<2.0",
 ]
@@ -50,7 +50,7 @@ dev = [
 
 [project.scripts]
 alaska-notes-mcp = "alaska.notes_mcp.server:main"
-alaska-context-mcp = "alaska.context_mcp.server:main"
+alaska-geolocation-mcp = "alaska.geolocation_mcp.server:main"
 alaska-space-mcp = "alaska.space_mcp.server:main"
 alaska-digest = "alaska.digest.__main__:main"
 

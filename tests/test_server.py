@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 
 from alaska.common.settings import Settings
-from alaska.context_mcp.server import build_server as build_context_server
+from alaska.geolocation_mcp.server import build_server as build_geolocation_server
 from alaska.notes_mcp.server import build_server as build_notes_server
 from tests.conftest import TEST_USER_EMAIL
 from tests.mcp_harness import call_tools, free_port, serving
@@ -77,23 +77,23 @@ def test_notes_server_two_users_are_isolated(notes_root: Path, notes_dir: Path) 
     assert "Other's secret" in theirs and "Peak District" not in theirs
 
 
-def test_context_server() -> None:
+def test_geolocation_server() -> None:
     port = free_port()
     settings = Settings(
-        context_mcp_host="127.0.0.1",
-        context_mcp_port=port,
+        geolocation_mcp_host="127.0.0.1",
+        geolocation_mcp_port=port,
         open_meteo_geocoding_url="https://geo.test/v1",
         open_meteo_forecast_url="https://fc.test/v1",
         home_location="",
         persona_dir=Path("/nonexistent"),
     )
     fake = FakeOpenMeteo()
-    server = build_context_server(
+    server = build_geolocation_server(
         settings, http=fake.client(), now=lambda: datetime(2026, 11, 27, 14, 5, tzinfo=UTC)
     )
     with serving(server, port) as url:
-        assert httpx.get(f"{url}/health", headers={"Host": "context-mcp:8001"}).text == "ok"
-        assert _initialize_as(url, "context-mcp:8001").status_code == 200
+        assert httpx.get(f"{url}/health", headers={"Host": "geolocation-mcp:8001"}).text == "ok"
+        assert _initialize_as(url, "geolocation-mcp:8001").status_code == 200
 
         tools, (local_time, weather, no_location, unknown) = call_tools(
             url,
@@ -114,21 +114,21 @@ def test_context_server() -> None:
     assert unknown == "error: couldn't find a place called 'Atlantis'"
 
 
-def test_context_server_fails_closed_without_header() -> None:
+def test_geolocation_server_fails_closed_without_header() -> None:
     port = free_port()
     settings = Settings(
-        context_mcp_host="127.0.0.1",
-        context_mcp_port=port,
+        geolocation_mcp_host="127.0.0.1",
+        geolocation_mcp_port=port,
         home_location="",
         persona_dir=Path("/nonexistent"),
     )
-    server = build_context_server(settings, http=FakeOpenMeteo().client())
+    server = build_geolocation_server(settings, http=FakeOpenMeteo().client())
     with serving(server, port) as url:
         _, (text,) = call_tools(url, [("get_local_time", {})])  # no headers
     assert text.startswith("error:") and "X-Alaska-User-Email" in text
 
 
-def test_context_server_defaults_to_persona_home(tmp_path: Path) -> None:
+def test_geolocation_server_defaults_to_persona_home(tmp_path: Path) -> None:
     persona_dir = tmp_path / "persona"
     persona_dir.mkdir()
     (persona_dir / f"{TEST_USER_EMAIL}.md").write_text(
@@ -136,13 +136,13 @@ def test_context_server_defaults_to_persona_home(tmp_path: Path) -> None:
     )
     port = free_port()
     settings = Settings(
-        context_mcp_host="127.0.0.1",
-        context_mcp_port=port,
+        geolocation_mcp_host="127.0.0.1",
+        geolocation_mcp_port=port,
         open_meteo_geocoding_url="https://geo.test/v1",
         home_location="",
         persona_dir=persona_dir,
     )
-    server = build_context_server(
+    server = build_geolocation_server(
         settings, http=FakeOpenMeteo().client(), now=lambda: datetime(2026, 7, 1, 8, 0, tzinfo=UTC)
     )
     with serving(server, port) as url:
@@ -150,20 +150,20 @@ def test_context_server_defaults_to_persona_home(tmp_path: Path) -> None:
     assert text.startswith("Wednesday 1 July 2026, 09:00 BST (UTC+01:00) in Manchester")
 
 
-def test_context_server_two_users_have_different_homes(tmp_path: Path) -> None:
+def test_geolocation_server_two_users_have_different_homes(tmp_path: Path) -> None:
     persona_dir = tmp_path / "persona"
     persona_dir.mkdir()
     (persona_dir / f"{TEST_USER_EMAIL}.md").write_text("Home: **Manchester, United Kingdom**\n")
     (persona_dir / "other@example.com.md").write_text("Home: **Leeds, United Kingdom**\n")
     port = free_port()
     settings = Settings(
-        context_mcp_host="127.0.0.1",
-        context_mcp_port=port,
+        geolocation_mcp_host="127.0.0.1",
+        geolocation_mcp_port=port,
         open_meteo_geocoding_url="https://geo.test/v1",
         home_location="",
         persona_dir=persona_dir,
     )
-    server = build_context_server(
+    server = build_geolocation_server(
         settings, http=FakeOpenMeteo().client(), now=lambda: datetime(2026, 7, 1, 8, 0, tzinfo=UTC)
     )
     with serving(server, port) as url:

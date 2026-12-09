@@ -9,8 +9,8 @@
 #
 # Exposure: the only published port is LibreChat on 127.0.0.1:3080, which
 # `tailscale serve` proxies onto the tailnet. Mongo, notes-mcp and space-mcp are
-# on an `internal: true` network with no route in or out; context-mcp also has egress
-# (it fetches weather) but publishes nothing.
+# on an `internal: true` network with no route in or out; geolocation-mcp also has
+# egress (it fetches weather) but publishes nothing.
 
 x-digest: &digest
   build:
@@ -58,7 +58,7 @@ services:
         condition: service_healthy
       notes-mcp:
         condition: service_healthy
-      context-mcp:
+      geolocation-mcp:
         condition: service_healthy
       space-mcp:
         condition: service_healthy
@@ -155,12 +155,12 @@ services:
 
   # Local time + weather tools. Needs outbound internet (Open-Meteo), holds no
   # data; mounts only persona/ (one file per user), read-only.
-  context-mcp:
+  geolocation-mcp:
     build:
       context: .
-      dockerfile: docker/context-mcp.Dockerfile
-    image: alaska-context-mcp:local
-    container_name: alaska-context-mcp
+      dockerfile: docker/geolocation-mcp.Dockerfile
+    image: alaska-geolocation-mcp:local
+    container_name: alaska-geolocation-mcp
     restart: unless-stopped
     user: "${UID}:${GID}"
     environment:
@@ -291,6 +291,6 @@ networks:
   # No route to the outside world or the host: Mongo and notes-mcp only.
   internal:
     internal: true
-  # LibreChat (OpenRouter, web search), context-mcp (Open-Meteo) and the digest
+  # LibreChat (OpenRouter, web search), geolocation-mcp (Open-Meteo) and the digest
   # job (OpenRouter) only.
   egress: {}

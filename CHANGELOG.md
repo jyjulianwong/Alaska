@@ -2,6 +2,25 @@
 
 The repo isn't versioned; entries are dated.
 
+## 2026-12-09: "context" MCP renamed to "geolocation"
+
+The server giving the assistant local time and weather was called `context` —
+confusing next to the `context/` library it's built on (shared with the `now`
+memory refresher) and next to "context" meaning the model's prompt/token
+context elsewhere in `librechat.yaml`. Renamed everywhere except the
+`@mcp.tool()` tool names themselves (`get_local_time`, `get_weather`), which
+didn't need to change: `src/alaska/context_mcp/` → `geolocation_mcp/`,
+`docker/context-mcp.Dockerfile` → `geolocation-mcp.Dockerfile`, the
+`context-mcp` Compose service/image/container → `geolocation-mcp`, the
+`context_mcp_host`/`context_mcp_port` settings (and so their
+`ALASKA_CONTEXT_MCP_*` env vars) → `geolocation_mcp_host`/`geolocation_mcp_port`
+(`ALASKA_GEOLOCATION_MCP_*`), the `context-mcp` extra in `pyproject.toml` →
+`geolocation-mcp`, and the `alaska-context-mcp` script → `alaska-geolocation-mcp`.
+In `librechat.yaml`, the `mcpServers.context` entry is now
+`mcpServers.geolocation`, titled "ALASKA Geolocation". The shared `context/`
+library (geocoding, clock, weather, home — also used by the `now` refresher)
+keeps its name: it isn't specific to this one server.
+
 ## 2026-12-08: multi-user support
 
 Deviates from spec §1 ("Out of scope for v1: … multi-user support") and from

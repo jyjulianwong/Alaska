@@ -339,7 +339,7 @@ summarization:
 mcpSettings:
   allowedAddresses:
     - "notes-mcp:8000"
-    - "context-mcp:8001"
+    - "geolocation-mcp:8001"
     - "space-mcp:8002"
 
 # Every server below is multi-user: LibreChat forwards the caller's own email on
@@ -352,8 +352,8 @@ mcpServers:
   notes:
     type: streamable-http
     url: "http://notes-mcp:8000/mcp"
-    title: "ALASKA notes"
-    description: "Daily and weekly digests of past conversations"
+    title: "ALASKA Notes"
+    description: "Lets the ALASKA agent recall daily and weekly digests of past conversations."
     timeout: 30000
     initTimeout: 15000
     serverInstructions: true
@@ -366,8 +366,8 @@ mcpServers:
   space:
     type: streamable-http
     url: "http://space-mcp:8002/mcp"
-    title: "ALASKA space"
-    description: "The assistant's surroundings: view and change them"
+    title: "ALASKA Space"
+    description: "Makes the ALASKA agent aware of its surroundings: view and change them."
     timeout: 20000
     initTimeout: 15000
     serverInstructions: true
@@ -375,13 +375,13 @@ mcpServers:
     headers:
       X-Alaska-User-Email: "{{LIBRECHAT_USER_EMAIL}}"
 
-  # Local time and weather (src/alaska/context_mcp). Each user's home location is
-  # set in their own persona/<email>.md; the model passes it to these tools.
-  context:
+  # Local time and weather (src/alaska/geolocation_mcp). Each user's home location
+  # is set in their own persona/<email>.md; the model passes it to these tools.
+  geolocation:
     type: streamable-http
-    url: "http://context-mcp:8001/mcp"
-    title: "ALASKA context"
-    description: "Current local time and weather for any place"
+    url: "http://geolocation-mcp:8001/mcp"
+    title: "ALASKA Geolocation"
+    description: "Lets the ALASKA agent get current local time and weather for any place."
     timeout: 20000
     initTimeout: 15000
     serverInstructions: true
