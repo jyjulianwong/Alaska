@@ -1,0 +1,14 @@
+# ALASKA
+
+> ALASKA (Awkward, Lazy, Antisocial, Suspicious, Kinda-meh Assistant) is a single-user, self-hosted personal assistant: a fixed persona, editable long-term memory and daily/weekly recall. It runs in Docker on the owner's own machine and is reachable only over a private Tailscale tailnet. This public site is only a landing page; there is no public app or API.
+
+## Docs
+
+- [Landing page](https://alaska.jyjwong.com/): What ALASKA is, its features and how it runs.
+- [README](https://github.com/jyjulianwong/Alaska/blob/main/README.md): Architecture, setup and operation.
+- [Architecture](https://github.com/jyjulianwong/Alaska/blob/main/ARCHITECTURE.md): Code-level detail.
+- [Changelog](https://github.com/jyjulianwong/Alaska/blob/main/CHANGELOG.md): Deviations from the original spec, and why.
+
+## Source
+
+- [GitHub repository](https://github.com/jyjulianwong/Alaska): Configuration on top of LibreChat and OpenRouter, plus three small MCP servers, a nightly digest job and backup scripts.
