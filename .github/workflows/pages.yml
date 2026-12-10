@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  scan-vulnerabilities:
-    name: Scan Vulnerabilities
+  security-scan:
+    name: Security scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +30,7 @@ jobs:
   # plain hand-written HTML/CSS, unlike the mkdocs-built docs sites in this
   # account's other repos.
   build:
-    needs: scan-vulnerabilities
+    needs: security-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
